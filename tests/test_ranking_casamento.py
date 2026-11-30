@@ -82,6 +82,13 @@ def test_quantidade_da_embalagem_nao_e_medida_sobrando():
     assert ranking.ordem_casamento("lixa ferro 100", "LIXA FERRO TIGRE GRÃO 100 PACOTE COM 25")[1] == 0
 
 
+def test_numero_de_referencia_nao_e_medida_sobrando():
+    # caso real: a Tigre (mais barata) perdia para a Bosch por causa do "REF:700"
+    tigre = ranking.ordem_casamento("lixa ferro 36", "LIXA FERRO TIGRE GRÃO 36 REF:700 PACOTE COM 25")
+    bosch = ranking.ordem_casamento("lixa ferro 36", "LIXA FERRO BOSCH GRÃO 36 PACOTE COM 25")
+    assert tigre == bosch
+
+
 def test_pedido_sem_medida_nao_muda_a_relevancia():
     from pregoes.normalizador import relevancia
     pedido, nome = "FITA ISOLANTE", "FITA ISOLANTE THOMPSON 19MM X 20M"

@@ -117,8 +117,10 @@ _RE_NUMERO = re.compile(
 _RE_N_NUMERO = re.compile(r"\bn[°ºo.]?\s?(\d{1,3})\b")            # "n26", "n°10"
 _RE_X = re.compile(r"(?<=\d)\s*x\s*(?=\d)")
 # Quantidade da EMBALAGEM no nome do produto ("PACOTE C/500", "ROLO COM 100
-# METROS"): não é medida do produto — fica fora da conta de "medida sobrando".
+# METROS") e número de REFERÊNCIA ("REF:700"): não são medida do produto —
+# ficam fora da conta de "medida sobrando".
 _RE_EMBALAGEM = re.compile(
+    r"\bref[:. ]\s*\d+\b|"
     r"\b(?:c/|com|pacote|pct|rolo|caixa|cx|cartela|embalagem|balde|galao|lata|saco)"
     r"\s*(?:c/|com|de)?\s*\d+(?:\.\d+)?\s*(?:und|un|unid|pecas|pcs|metros?|m|mt|kg|g|l|ml)?\b")
 
