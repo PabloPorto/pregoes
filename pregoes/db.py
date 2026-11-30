@@ -212,6 +212,27 @@ CREATE TABLE IF NOT EXISTS ncm_cache (
     consultado_em TEXT DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (fornecedor, codigo)
 );
+
+-- Cópia do catálogo do fornecedor feita pela API de Integração (Q23, 2026-11):
+-- só produtos ATIVOS e COM preço na tabela do cliente. Substituída inteira a
+-- cada cópia (api_integracao.sincronizar). preco_tabela é o preço CRU da
+-- tabela; o desconto do cliente é aplicado na leitura (muda sem recopiar).
+CREATE TABLE IF NOT EXISTS api_catalogo (
+    fornecedor    TEXT NOT NULL,
+    codigo        TEXT NOT NULL,
+    nome          TEXT NOT NULL,
+    marca         TEXT,
+    ncm           TEXT,
+    unidade       TEXT,
+    preco_tabela  REAL NOT NULL,
+    PRIMARY KEY (fornecedor, codigo)
+);
+CREATE TABLE IF NOT EXISTS api_copias (
+    fornecedor    TEXT PRIMARY KEY,
+    tabela_preco  TEXT NOT NULL,
+    n_produtos    INTEGER NOT NULL,
+    concluida_em  TEXT NOT NULL          -- UTC, ISO
+);
 """
 
 

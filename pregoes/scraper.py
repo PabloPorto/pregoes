@@ -2051,8 +2051,9 @@ def buscar_precos_para_itens(
             # não se distingue de falha transitória — honrar "[]" por 2 dias
             # virava "Não encontrado" persistente na hora do pregão
             # (auditoria 2026-06, achado alto nº 5).
+            usa_cache = usar_cache and not getattr(forn, "sem_navegador", False)
             if (not codigo_aprendido and conn is not None
-                    and usar_cache and desc_norm):
+                    and usa_cache and desc_norm):
                 payload = db.cache_buscar(conn, desc_norm, forn.nome)
                 encontrados_cache = (
                     _payload_to_resultados(payload, forn.nome)
@@ -2169,7 +2170,7 @@ def buscar_precos_para_itens(
             # dias (auditoria 2026-06, achado alto nº 5). O custo é
             # re-buscar os legitimamente inexistentes a cada rodada —
             # aceitável e mais seguro.
-            if (conn is not None and usar_cache and desc_norm
+            if (conn is not None and usa_cache and desc_norm
                     and encontrados and not veio_por_codigo):
                 payload = json.dumps(
                     [asdict(r) for r in encontrados], ensure_ascii=False
@@ -2570,6 +2571,13 @@ def _abrir_sessao_viva(fornecedor: str):
     cls = classes.get(fornecedor)
     if cls is None:
         raise ValueError(f"Fornecedor desconhecido: {fornecedor!r}")
+    if credenciais.carregar_api(fornecedor) is not None:
+        # API de Integração (Q23): sem site, sem login, sem navegador — a busca
+        # usa a cópia do catálogo, renovada aqui se venceu (lote: roda na
+        # tarefa, pode levar uns minutos).
+        from . import api_integracao
+        api_integracao.garantir_copia(fornecedor)
+        return api_integracao.FornecedorAPI(fornecedor)
     cred = credenciais.carregar(fornecedor)
     if not cred:
         raise RuntimeError(f"Sem credencial configurada para {fornecedor}.")
@@ -2649,6 +2657,14 @@ def _obter_sessao_viva(fornecedor: str):
     if fornecedor not in _FORNECEDORES_VALIDOS:
         raise ValueError(f"Fornecedor desconhecido: {fornecedor!r}")
     forn = _sessoes_vivas.get(fornecedor)
+    if getattr(forn, "sem_navegador", False):
+        if forn.atual(validade=True):
+            return forn
+        _fechar_sessao_viva(fornecedor)      # cópia vencida/trocada ou API desligada
+        forn = None
+    elif forn is not None and credenciais.carregar_api(fornecedor) is not None:
+        _fechar_sessao_viva(fornecedor)      # API ligada agora: larga o navegador
+        forn = None
     if forn is not None:
         try:
             forn._page.evaluate("() => 1")   # página responde?
@@ -2691,6 +2707,17 @@ def buscar_no_site(
 
 def _buscar_no_site(fornecedor: str, termo: str, limite: int) -> list[ResultadoBusca]:
     """Corpo de `buscar_no_site` — roda na thread dona."""
+    if credenciais.carregar_api(fornecedor) is not None:
+        from . import api_integracao
+        forn = _sessoes_vivas.get(fornecedor)
+        if not (getattr(forn, "sem_navegador", False) and forn.atual(validade=False)):
+            _fechar_sessao_viva(fornecedor)
+            forn = api_integracao.FornecedorAPI(fornecedor)
+            _sessoes_vivas[fornecedor] = forn
+        achados = forn._buscar_query(None, termo, "variacao")[:max(1, limite)]
+        _logger.info("busca manual %s termo=%r: cópia da API, %d resultado(s)",
+                     fornecedor, termo, len(achados))
+        return achados
 
     def _consultar(forn):
         forn._rate_limiter.acquire()

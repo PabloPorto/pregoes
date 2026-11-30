@@ -151,6 +151,41 @@ puras para `web/regras_*.py`, com testes de paridade contra o original.
 Enquanto as duas interfaces coexistem, regra de negócio alterada em uma tem de
 ser alterada na outra.
 
+### API de Integração dos fornecedores (2026-11-30, v1.1.22) — no lugar do site
+
+Desde 17/11/2026 os dois sites recusam o login do robô (reCAPTCHA, Q22). Os
+fornecedores liberaram a **API de Integração da Agile B2B** (a plataforma de
+loja deles). Módulo: `pregoes/api_integracao.py` (docstring com as decisões).
+
+- **Ligar:** Configurações → aba do fornecedor → "API de Integração":
+  client_id, client_secret, tabela de preço (Almeida: 1, PB->PB) e desconto
+  sobre a tabela (Almeida: 20% — desconto de funcionário + condição de
+  pagamento). Guardado em `data/credenciais.json`, chave `api_fornecedores`.
+- **Cópia local:** a API não tem busca por relevância, então o catálogo ativo
+  com preço na tabela do cliente é copiado para `api_catalogo` (+ `api_copias`)
+  — ~22,5 mil produtos, ~2 min 15 s, ~250 GETs. Vale 12 h
+  (`config.API_COPIA_VALIDADE_HORAS`); o lote renova quando venceu, a busca
+  manual nunca renova (a tela esperaria minutos). Falha ao renovar com cópia
+  antiga em mãos → segue com a antiga.
+- **Busca:** `FornecedorAPI` tem o formato das classes do scraper e é o que
+  `obter_sessao_viva` devolve quando a API está ligada — lote, busca manual,
+  Camada 0 (código) e aprendizado funcionam sem mudança. As camadas de
+  consulta, o filtro de relevância e o ranking são os do site; só os
+  candidatos vêm da cópia (palavras em comum pesadas por raridade, com
+  "25mm" = "DN25" = "25"). O cache de preços de 2 dias (do site) não é lido
+  nem gravado para fornecedor com API.
+- **Preço** = `preco1` da tabela × (1 − desconto), 2 casas. Bate centavo a
+  centavo com o site em 31 de 40 produtos medidos; promoções do site não vêm
+  pela API (o preço da API fica acima — o lado seguro).
+- **Medição contra a busca do site** (806 itens de 3 pregões reais): dos 492
+  que o site achou, a cópia acha candidato em 485 e o 1º do site está entre os
+  5 da cópia em 361 (73%); dos 314 que o site não achava, a cópia acha
+  candidato em 252. Nas divergências, ora a cópia acerta mais (TÊ 60 mm onde o
+  site dava CAP), ora menos — quem decide é `relevancia()`, a mesma do site.
+- **NCM** vem junto (não precisa mais da página de detalhe para esses itens).
+- **User-Agent** `Pregoes-Integracao/<versão>`: a Cloudflare da API barra o
+  do Python (erro 1010); não fingimos ser navegador.
+
 ### Busca de preços em camadas (estado atual, 2026-06)
 
 Por item, do mais preciso ao mais cobertor:
@@ -300,7 +335,7 @@ instalado no ambiente.
 
 ## Schema SQLite
 
-13 tabelas no total:
+16 tabelas no total (ncm_cache, api_catalogo e api_copias no fim):
 
 ```
 schema_version            — versão da migration aplicada (MAX(version) = atual)
@@ -325,6 +360,10 @@ exports_log               — histórico de cada planilha .xlsx GERADA (append-o
                             n_itens, n_selecoes, markup_global (auditoria), status.
                             FK edital_id → editais (ON DELETE CASCADE). Criada pela
                             migration v2 (aditiva, CREATE IF NOT EXISTS)
+ncm_cache                 — NCM por (fornecedor, código), durável
+api_catalogo              — cópia do catálogo do fornecedor pela API de Integração
+                            (só ativos com preço na tabela do cliente; preço CRU)
+api_copias                — quando/qual tabela/quantos produtos da última cópia
 ```
 
 ### Histórico de planilhas geradas (exports_log + tela "Histórico")

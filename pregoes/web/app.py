@@ -58,8 +58,8 @@ def _contagens() -> dict:
 
 def _situacao_sistema() -> dict:
     return {
-        "almeida": credenciais.carregar("almeida") is not None,
-        "dantas": credenciais.carregar("dantas") is not None,
+        "almeida": credenciais.fornecedor_configurado("almeida"),
+        "dantas": credenciais.fornecedor_configurado("dantas"),
         "ia": bool(credenciais.carregar_chave_api("gemini")),
     }
 

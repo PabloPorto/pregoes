@@ -18,7 +18,7 @@ from __future__ import annotations
 
 import html
 import logging
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Optional
 
@@ -26,7 +26,7 @@ from starlette.concurrency import run_in_threadpool
 from starlette.requests import Request
 from starlette.routing import Route
 
-from pregoes import backup, config, credenciais, rascunho, scraper
+from pregoes import api_integracao, backup, config, credenciais, rascunho, scraper
 from pregoes.web import regras_historico as regras
 from pregoes.web import regras_selecao as selecao
 from pregoes.web import tarefas
@@ -56,7 +56,20 @@ def _contexto_fornecedor(forn: str) -> dict:
                  or (formas[0] if formas else {})).get("value")
     prazo_sel = (regras.opcao_por_valor(prazos, pref.get("prazo_value"))
                  or prazos[0]).get("value")
+    api_cred = credenciais.carregar_api(forn)
+    copia = api_integracao.ultima_copia(forn) if api_cred else None
+    tarefa_api = tarefas.ativa(f"api-{forn}", None)
+    # A última cópia que FALHOU (recém-terminada) — a tela diz por quê.
+    falhou = next((t for t in tarefas.do_pregao(None)
+                   if t.tipo == f"api-{forn}" and t.estado != "rodando"), None)
     return {
+        "api": {"ligada": api_cred is not None,
+                "client_id": api_cred["client_id"] if api_cred else "",
+                "tabela": api_cred["tabela_preco"] if api_cred else "1",
+                "desconto": f"{api_cred['desconto_pct']:g}" if api_cred else "20",
+                "copia": copia, "copia_em": _data_local(copia["concluida_em"]) if copia else "",
+                "tarefa": tarefa_api.retrato() if tarefa_api else None,
+                "erro_copia": falhou.erro if falhou is not None and falhou.estado == "erro" else None},
         "forn": forn, "nome": _NOME[forn],
         "email": atual["email"] if atual else "", "tem_credencial": atual is not None,
         "pode_copiar": forn == "dantas" and atual is None
@@ -98,7 +111,9 @@ def _contexto_backup() -> dict:
 
 def _segredos() -> list[str]:
     creds = [credenciais.carregar(f) for f in regras.FORNECEDORES]
-    return [c["senha"] for c in creds if c] + [credenciais.carregar_chave_api("gemini") or ""]
+    apis = [credenciais.carregar_api(f) for f in regras.FORNECEDORES]
+    return ([c["senha"] for c in creds if c] + [a["client_secret"] for a in apis if a]
+            + [credenciais.carregar_chave_api("gemini") or ""])
 
 
 def _mtime(caminho: Path) -> Optional[float]:
@@ -188,6 +203,93 @@ async def salvar_credenciais(request: Request):
     credenciais.salvar(forn, email, senha)
     _log.info("CONFIG: credenciais da %s salvas", _NOME[forn])
     return _painel(request, forn, ("ok", f"Credenciais da {_NOME[forn]} salvas com sucesso."))
+
+
+def _data_local(utc_iso: str) -> str:
+    """'2026-11-30 11:39:44' (UTC) → '30/11 às 08:39' (horário de Brasília)."""
+    try:
+        quando = datetime.strptime(utc_iso, "%Y-%m-%d %H:%M:%S").replace(tzinfo=timezone.utc)
+    except ValueError:
+        return utc_iso
+    return quando.astimezone(timezone(timedelta(hours=-3))).strftime("%d/%m às %H:%M")
+
+
+def _copiar_catalogo(forn: str) -> tarefas.Tarefa:
+    """A cópia leva ~3 min: roda como tarefa, a tela só acompanha."""
+    def _fazer(tarefa: tarefas.Tarefa) -> dict:
+        # Três etapas: marcas (rápida), preços e catálogo (~metade do tempo cada).
+        def _etapa(texto: str) -> None:
+            frac = 0.05 if "marcas" in texto else 0.15 if "preços" in texto else 0.55
+            tarefa.atualizar(frac, texto)
+        n = api_integracao.sincronizar(forn, progresso=_etapa)
+        try:
+            from pregoes import scraper
+            scraper.fechar_sessao_viva(forn)    # próxima busca carrega a cópia nova
+        except Exception:
+            _log.warning("não consegui largar a sessão de %s", forn, exc_info=True)
+        return {"n": n}
+    return tarefas.iniciar(f"api-{forn}", None, f"Copiando o catálogo da {_NOME[forn]}…", _fazer)
+
+
+async def salvar_api(request: Request):
+    """Liga/atualiza a API de Integração do fornecedor: salva, testa (login +
+    a tabela de preço) e começa a cópia do catálogo."""
+    dados = await corpo_json(request)
+    forn = dados.get("fornecedor")
+    if forn not in regras.FORNECEDORES:
+        return falha("Fornecedor desconhecido.")
+    if dados.get("acao") == "desligar":
+        credenciais.remover_api(forn)
+        await run_in_threadpool(_largar_sessoes)
+        _log.info("CONFIG: API da %s desligada", _NOME[forn])
+        return _painel(request, forn, ("info", f"API da {_NOME[forn]} desligada — a busca volta "
+                                               "a usar o site."))
+    if dados.get("acao") == "copiar":
+        if credenciais.carregar_api(forn) is None:
+            return falha("Configure a API antes de copiar o catálogo.")
+        _copiar_catalogo(forn)
+        return _painel(request, forn)
+    atual = credenciais.carregar_api(forn)
+    client_id = str(dados.get("client_id") or "").strip()
+    segredo = str(dados.get("client_secret") or "").strip() or (atual or {}).get("client_secret", "")
+    tabela = str(dados.get("tabela") or "").strip()
+    try:
+        desconto = float(str(dados.get("desconto") or "0").replace(",", "."))
+    except ValueError:
+        return falha("O desconto precisa ser um número, por exemplo 20.")
+    if not client_id or not segredo or not tabela.isdigit():
+        return falha("Preencha o client_id, o client_secret e o número da tabela de preço.")
+    if not 0 <= desconto < 100:
+        return falha("O desconto precisa estar entre 0 e 99%.")
+    anterior = atual
+    credenciais.salvar_api(forn, client_id, segredo, tabela, desconto)
+    try:
+        teste = await run_in_threadpool(api_integracao.testar, forn)
+    except api_integracao.ErroAPI as exc:
+        # Chaves que não funcionam não ficam salvas por cima das que funcionavam.
+        if anterior:
+            credenciais.salvar_api(forn, anterior["client_id"], anterior["client_secret"],
+                                   anterior["tabela_preco"], anterior["desconto_pct"])
+        else:
+            credenciais.remover_api(forn)
+        detalhe = html.escape(regras.ocultar_segredos(str(exc), [segredo]))
+        return _painel(request, forn, ("erro", f"A API não aceitou: {detalhe}. Nada foi alterado."))
+    await run_in_threadpool(_largar_sessoes)
+    _log.info("CONFIG: API da %s salva (tabela %s, desconto %g%%)", _NOME[forn], tabela, desconto)
+    _copiar_catalogo(forn)
+    tabela_nome = html.escape(teste.get("tabela_nome") or f"tabela {tabela}")
+    return _painel(request, forn, (
+        "ok", f"API da {_NOME[forn]} funcionando: tabela <b>{tabela_nome}</b>, "
+              f"{teste['total_produtos']:,} produtos no catálogo. A cópia começou "
+              "(uns 3 minutos); depois disso a busca usa a API.".replace(",", ".")))
+
+
+def _largar_sessoes() -> None:
+    try:
+        from pregoes import scraper
+        scraper.fechar_sessoes_vivas(esperar=False)
+    except Exception:
+        _log.warning("não consegui fechar as sessões dos fornecedores", exc_info=True)
 
 
 def copiar_da_almeida(request: Request):
@@ -342,6 +444,7 @@ rotas = [
     Route("/configuracoes", configuracoes),
     Route("/configuracoes/credenciais", salvar_credenciais, methods=["POST"]),
     Route("/configuracoes/copiar-almeida", copiar_da_almeida, methods=["POST"]),
+    Route("/configuracoes/api", salvar_api, methods=["POST"]),
     Route("/configuracoes/pagamento", salvar_pagamento, methods=["POST"]),
     Route("/configuracoes/gemini", salvar_gemini, methods=["POST"]),
     Route("/configuracoes/backup", salvar_backup, methods=["POST"]),

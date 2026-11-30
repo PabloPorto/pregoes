@@ -21,6 +21,12 @@ def mensagem_amigavel(exc: Exception, contexto: str = "") -> str:
     texto = str(exc).lower()
     tipo = type(exc).__name__.lower()
 
+    # API de Integração dos fornecedores (Q23): o texto do ErroAPI já é para
+    # gente (o que houve e o que fazer). Vem antes das regras do Gemini, que
+    # olham "api key"/"429".
+    if tipo == "erroapi":
+        return (f"Não consegui usar a API do fornecedor: {exc}." + _RODAPE_LOG)
+
     # Quota / billing do Gemini
     if ("resource_exhausted" in texto or "429" in texto
             or "quota" in texto or "billing" in texto):

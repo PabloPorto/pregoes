@@ -238,4 +238,4 @@ def em_andamento() -> list[dict]:
 
 def fornecedores_configurados() -> list[str]:
     from pregoes import credenciais
-    return [n for n in ("almeida", "dantas") if credenciais.carregar(n) is not None]
+    return [n for n in ("almeida", "dantas") if credenciais.fornecedor_configurado(n)]

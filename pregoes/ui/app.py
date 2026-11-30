@@ -392,8 +392,8 @@ def _renderizar_sidebar():
                     ir_para(tela_id)
 
         st.markdown("###### Status", unsafe_allow_html=True)
-        cred_almeida = credenciais.carregar("almeida")
-        cred_dantas = credenciais.carregar("dantas")
+        cred_almeida = credenciais.fornecedor_configurado("almeida")
+        cred_dantas = credenciais.fornecedor_configurado("dantas")
         cred_gemini = credenciais.carregar_chave_api("gemini")
         almeida_status = ("Configurada", "success") if cred_almeida else ("Pendente", "warning")
         dantas_status = ("Configurada", "success") if cred_dantas else ("Pendente", "warning")
@@ -730,8 +730,8 @@ def tela_revisao():
                      help="Busca o preço dos itens MARCADOS em Almeida e Dantas (qualquer um configurado). Pode demorar minutos."):
             if not st.session_state.itens_revisados:
                 style.bloco_aviso("Nenhum item marcado para buscar preço — marque ao menos um.", tipo="danger")
-            elif (credenciais.carregar("almeida") is None
-                  and credenciais.carregar("dantas") is None):
+            elif not (credenciais.fornecedor_configurado("almeida")
+                      or credenciais.fornecedor_configurado("dantas")):
                 style.bloco_aviso(
                     "Nenhum fornecedor configurado. Acesse <b>Configurações</b> "
                     "para cadastrar Almeida e/ou Dantas.",
@@ -1451,7 +1451,7 @@ def tela_busca_precos():
 
     fornecedores_disponiveis = [
         nome for nome in ("almeida", "dantas")
-        if credenciais.carregar(nome) is not None
+        if credenciais.fornecedor_configurado(nome)
     ]
     if not fornecedores_disponiveis:
         style.bloco_aviso(
@@ -1968,7 +1968,7 @@ def _executar_busca(itens: list, fornecedores_nomes: list[str],
         # Login + condição de pagamento reusados do cache; falha vira erro global.
         sessoes: dict = {}
         for forn_idx, nome in enumerate(fornecedores_nomes):
-            if credenciais.carregar(nome) is None:
+            if not credenciais.fornecedor_configurado(nome):
                 continue
             progresso(
                 frac=forn_idx / max(n_forn, 1) * 0.05,
@@ -2993,7 +2993,7 @@ def _busca_site_item(idx: int, item, dentro: bool = False) -> None:
     planilha, é APRENDIDO: na próxima vez vem sozinho (retroalimentação)."""
     fornecedores = [
         nome for nome in ("almeida", "dantas")
-        if credenciais.carregar(nome) is not None
+        if credenciais.fornecedor_configurado(nome)
     ]
     with _secao_busca(dentro, "Buscar direto no site do fornecedor (nome ou código)"):
         if not fornecedores:

@@ -271,3 +271,66 @@ def salvar_chave_api(provider: str, api_key: str) -> None:
     dados[provider] = {"api_key": api_key}
     CAMINHO.parent.mkdir(parents=True, exist_ok=True)
     CAMINHO.write_text(json.dumps(dados, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+# === API de Integração dos fornecedores (Agile B2B — Q23) ===
+# Com a API configurada, a busca daquele fornecedor sai do site (login com
+# reCAPTCHA, Q22) e passa a usar a cópia do catálogo feita pela API. Estrutura:
+#   { "api_fornecedores": { "almeida": {client_id, client_secret,
+#                                       tabela_preco, desconto_pct} } }
+# `tabela_preco`: id da tabela do cliente na API (a 1, "PB->PB", para a Almeida);
+# `desconto_pct`: o quanto o preço do cliente fica abaixo da tabela (desconto de
+# funcionário + condição de pagamento — 20% na Almeida, confirmado 2026-11-30).
+_CHAVE_API = "api_fornecedores"
+
+
+def _ler_tudo() -> dict:
+    if not CAMINHO.exists():
+        return {}
+    try:
+        dados = json.loads(CAMINHO.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, UnicodeDecodeError, OSError):
+        return {}
+    return dados if isinstance(dados, dict) else {}
+
+
+def _gravar_tudo(dados: dict) -> None:
+    CAMINHO.parent.mkdir(parents=True, exist_ok=True)
+    CAMINHO.write_text(json.dumps(dados, indent=2, ensure_ascii=False), encoding="utf-8")
+
+
+def carregar_api(fornecedor: str) -> Optional[dict]:
+    """`{client_id, client_secret, tabela_preco, desconto_pct}` ou None."""
+    cred = (_ler_tudo().get(_CHAVE_API) or {}).get(fornecedor)
+    if not isinstance(cred, dict) or not cred.get("client_id") or not cred.get("client_secret"):
+        return None
+    try:
+        desconto = float(cred.get("desconto_pct") or 0)
+    except (TypeError, ValueError):
+        desconto = 0.0
+    return {"client_id": str(cred["client_id"]), "client_secret": str(cred["client_secret"]),
+            "tabela_preco": str(cred.get("tabela_preco") or "1"), "desconto_pct": desconto}
+
+
+def salvar_api(fornecedor: str, client_id: str, client_secret: str,
+               tabela_preco: str, desconto_pct: float) -> None:
+    if not (0 <= float(desconto_pct) < 100):
+        raise ValueError("desconto fora de 0–99%")
+    dados = _ler_tudo()
+    dados.setdefault(_CHAVE_API, {})[fornecedor] = {
+        "client_id": client_id, "client_secret": client_secret,
+        "tabela_preco": str(tabela_preco), "desconto_pct": float(desconto_pct)}
+    _gravar_tudo(dados)
+
+
+def remover_api(fornecedor: str) -> None:
+    """Desliga a API do fornecedor — a busca volta a usar o site."""
+    dados = _ler_tudo()
+    if fornecedor in (dados.get(_CHAVE_API) or {}):
+        del dados[_CHAVE_API][fornecedor]
+        _gravar_tudo(dados)
+
+
+def fornecedor_configurado(fornecedor: str) -> bool:
+    """Há como buscar neste fornecedor: pela API ou pelo site."""
+    return carregar_api(fornecedor) is not None or carregar(fornecedor) is not None

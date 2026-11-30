@@ -1,6 +1,56 @@
-{# Abas Almeida e Dantas: acesso ao site + condição de pagamento. #}
+{# Abas Almeida e Dantas: API de Integração (preferida), acesso ao site + condição de pagamento. #}
+<form class="cartao" action="/configuracoes/api" method="post" data-async autocomplete="off">
+  <div class="cab"><h2>API de Integração da {{ nome }}</h2></div>
+  <div class="corpo pilha">
+    {% if api.ligada and api.tarefa %}
+      {% set t = api.tarefa %}{% include "_tarefa.html" %}
+      <p class="mudo pequeno" style="margin:0">Leva uns 3 minutos. Pode sair desta página — a cópia continua.</p>
+    {% elif api.ligada %}
+      {% if api.erro_copia %}
+        {{ m.aviso('erro', 'A última cópia do catálogo falhou: ' ~ (api.erro_copia|e) ~ ' A busca segue com a cópia anterior, se houver.') }}
+      {% endif %}
+      {% if api.copia %}
+        {{ m.aviso('ok', 'A busca da ' ~ nome ~ ' usa a <b>API</b> (não o site): ' ~ '{:,}'.format(api.copia.n_produtos).replace(',', '.') ~ ' produtos com preço, copiados em <b>' ~ api.copia_em ~ '</b>. A cópia é renovada sozinha a cada 12 horas, na busca de preços.') }}
+      {% else %}
+        {{ m.aviso('alerta', 'API configurada, mas o catálogo ainda não foi copiado. Clique em <b>Copiar catálogo agora</b>.') }}
+      {% endif %}
+    {% else %}
+      <p style="margin:0">Com a API (liberada pelo próprio fornecedor), a busca não depende do login no site. Cole abaixo os dados que a TI da {{ nome }} enviou.</p>
+    {% endif %}
+    <input type="hidden" name="fornecedor" value="{{ forn }}">
+    <div class="grade c2">
+      <label class="campo">client_id
+        <input type="text" name="client_id" value="{{ api.client_id }}" autocomplete="off" autocapitalize="none" spellcheck="false">
+      </label>
+      <label class="campo">client_secret
+        <input type="password" name="client_secret" value="" autocomplete="new-password" spellcheck="false" placeholder="{{ '(salvo — cole outro para trocar)' if api.ligada else 'o segredo enviado pelo fornecedor' }}">
+        <span class="dica">Funciona como senha: fica guardado no servidor e nunca é mostrado.</span>
+      </label>
+      <label class="campo">Tabela de preço (número)
+        <input type="text" name="tabela" value="{{ api.tabela }}" inputmode="numeric">
+        <span class="dica">A tabela do cliente na {{ nome }}. Na Almeida é a 1 (Paraíba).</span>
+      </label>
+      <label class="campo">Desconto sobre a tabela (%)
+        <input type="text" name="desconto" value="{{ api.desconto }}" inputmode="decimal">
+        <span class="dica">Desconto da conta + condição de pagamento. Na Almeida, 20% faz o preço bater com o do site.</span>
+      </label>
+    </div>
+  </div>
+  <div class="pe">
+    <button class="btn primario" type="submit" name="acao" value="salvar">{{ 'Salvar e testar' if not api.ligada else 'Salvar alterações' }}</button>
+    {% if api.ligada and not api.tarefa %}
+      <button class="btn" type="submit" name="acao" value="copiar">Copiar catálogo agora</button>
+      <button class="btn" type="submit" name="acao" value="desligar">Desligar API (voltar ao site)</button>
+    {% endif %}
+  </div>
+</form>
+
+{% if api.ligada %}
+  <p class="mudo pequeno" style="margin:0">O acesso ao site abaixo fica guardado, mas <b>não é usado</b> enquanto a API estiver ligada.</p>
+{% endif %}
 {% if tem_credencial %}
   <div class="aviso ok" role="status">{{ m.icone('ok') }}<div>Credencial ativa: <code>{{ email }}</code> (senha oculta).</div></div>
+{% elif api.ligada %}
 {% elif forn == 'almeida' %}
   {{ m.aviso('alerta', 'Nenhuma credencial salva. A busca de preços não funciona até configurar.') }}
 {% else %}

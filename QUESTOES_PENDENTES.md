@@ -865,7 +865,7 @@ máquina (§9) — atualizar o CLAUDE.md quando o servidor for validado.
 **Condição.** Vale se o teste de IP (Fase 1) passar; se os fornecedores
 bloquearem o IP da VPS, pedir reembolso e repensar.
 
-### Q23. API de Integração dos fornecedores (Agile B2B) — 🟡 ABERTA: Almeida com acesso (2026-11-30); falta a Dantas
+### Q23. API de Integração dos fornecedores (Agile B2B) — 🟡 Almeida IMPLEMENTADA (v1.1.22, 2026-11-30); falta a Dantas
 
 **Contexto.** Depois da Q22 o cliente falou com os fornecedores e recebeu o
 "Manual técnico — API de Integração v1" da **Agile B2B** (a plataforma de loja
@@ -926,9 +926,27 @@ temporário foi apagado ao fim).
   dela que vejo no site são da condição à vista ou desconto da minha conta?
   Vale para todos os produtos?"
 
-**Default adotado:** nada implementado ainda. A busca segue como na Q22.
-Se for implementar antes da resposta: preço = tabela 1 × 0,80 para a Almeida,
-**marcado na tela como "preço estimado pela API"** até a confirmação.
+**Confirmado pelo responsável (2026-11-30):** o cliente é da PB (tabela 1) e
+tem **desconto de funcionário + condição de pagamento** — os 20% batem. Por
+isso o preço NÃO é marcado como "estimado".
+
+**Implementado na v1.1.22 (2026-11-30)** — ver README_TECNICO, "API de
+Integração dos fornecedores". Resumo: cópia local do catálogo (22.539
+produtos com preço, ~2 min 15 s, renovada a cada 12 h no lote), busca local
+com o mesmo filtro/ranking do site, preço = tabela × (1 − desconto), NCM junto.
+Decisões tomadas sem perguntar (seguindo o recomendado), para revisão:
+- **Mudança de schema:** tabelas novas `api_catalogo` e `api_copias`
+  (aditivas, `CREATE IF NOT EXISTS`; nada existente muda).
+- **Validade da cópia: 12 h.** Alternativa: renovar a cada busca (+2 min por
+  lote) ou 24 h (preço até um dia defasado).
+- **Promoções do site ficam de fora** (a API liberada não traz precificadores):
+  nesses produtos o preço da API fica acima do site — erra para mais.
+- **Estoque não é usado** (`produtos_filiais` exige saber a filial do cliente).
+- As credenciais vão para `data/credenciais.json` pela tela, colados pelo
+  responsável/cliente — o sistema não as recebe por nenhum outro caminho.
+
+**Falta:** a Dantas criar o aplicativo dela (mesmo passo a passo); confirmar
+se a busca da cópia é aceita pelos operadores no primeiro pregão real.
 
 **Decisões que virão quando houver credencial (são do responsável — §15):**
 - Trocar o robô do site pela API muda a arquitetura da busca: o caminho natural

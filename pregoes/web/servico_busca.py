@@ -222,10 +222,12 @@ class _Lote:
         n_forn = len(self.fornecedores)
         sessoes: dict = {}
         for forn_idx, nome in enumerate(self.fornecedores):
-            if credenciais.carregar(nome) is None:
+            if not credenciais.fornecedor_configurado(nome):
                 continue
+            pela_api = credenciais.carregar_api(nome) is not None
             progresso(frac=forn_idx / max(n_forn, 1) * 0.05,
-                      detalhe=f"Fazendo login em {nome.capitalize()}…",
+                      detalhe=(f"Preparando o catálogo da {nome.capitalize()}…" if pela_api
+                               else f"Fazendo login em {nome.capitalize()}…"),
                       feitos=0, total=self.total, stats=list(self.stats))
             try:
                 sessoes[nome] = scraper.obter_sessao_viva(nome)

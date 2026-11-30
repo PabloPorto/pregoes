@@ -44,7 +44,7 @@ def _raiz_bundle() -> Path:
 # Versão do aplicativo — aparece na sidebar e no log de boot. Sem ela, o
 # suporte remoto fica às cegas sobre o que o cliente está rodando (auditoria
 # 2026-06). Bump a cada .exe entregue ao cliente.
-VERSAO_APP = "1.1.21"
+VERSAO_APP = "1.1.22"
 
 # Rodando no servidor (deploy/pregoes.service define PREGOES_SERVIDOR=1) em vez
 # do .exe na máquina do cliente: muda o que é verdade para o operador (onde os
@@ -117,6 +117,11 @@ VALOR_MINIMO_FATOR = 0.5            # Mínimo aceitável = 50% do valor de refer
 
 # === Cache de preços ===
 CACHE_PRECO_DIAS = 2                # TTL conforme decisão (resp 9)
+
+# API de Integração (Q23): a cópia local do catálogo + preços de um fornecedor
+# vale por este tempo; a busca em lote renova quando venceu. 12 h = no máximo
+# um turno de defasagem nos preços (a cópia leva ~3 min).
+API_COPIA_VALIDADE_HORAS = 12
 
 # Máximo de opções EXIBIDAS por item na tela de seleção. A busca traz até 5
 # por fornecedor (×2 = 10), o que confunde o operador (feedback do cliente
