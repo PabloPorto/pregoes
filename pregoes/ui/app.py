@@ -3095,11 +3095,13 @@ def _chave_default_opcao(item_desc: str, o):
 
     Nível de módulo (extraído de _mostrar_selecao em 2026-06) para ser testável
     sem streamlit.testing.AppTest — é o contrato de pré-seleção da planilha."""
-    from pregoes.normalizador import relevancia as _relev
+    # 4º critério: desde 2026-11-30 a nota de casamento (relevância × medidas
+    # × substantivo) no lugar da relevância pura — mesma regra da interface web.
+    from pregoes.ranking import ordem_casamento as _ordem
     return (-int(getattr(o, "veio_por_aprendizado", False)),
             -int(getattr(o, "no_catalogo", False)),
             -_bonus_codigo(item_desc, o.descricao_encontrada),
-            -_relev(item_desc, o.descricao_encontrada), o.preco)
+            *_ordem(item_desc, o.descricao_encontrada), o.preco)
 
 
 def _melhor_opcao(item_desc: str, opcoes: list):

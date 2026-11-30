@@ -232,6 +232,61 @@ def test_busca_manual_poe_primeiro_o_nome_mais_enxuto(base, monkeypatch):
         PRECOS["1"].pop()
 
 
+def _com_produtos(monkeypatch, extras):
+    """Acrescenta produtos (nome, preço) ao catálogo da API de mentira."""
+    import sys
+    produtos, precos = list(PRODUTOS), dict(PRECOS)
+    precos["1"] = list(PRECOS["1"])
+    for k, (nome, preco) in enumerate(extras, start=100):
+        produtos.append({"id": str(k), "codigo": str(k), "nome": nome, "ncm": None,
+                         "id_marca": "1", "unidade": "UN", "ativo": True})
+        precos["1"].append({"id_produto": str(k), "id_tabela_preco": "1",
+                            "preco1": preco, "ativo": True})
+    monkeypatch.setattr(sys.modules[__name__], "PRODUTOS", produtos)
+    monkeypatch.setattr(sys.modules[__name__], "PRECOS", precos)
+    api.sincronizar("almeida")
+    return api.FornecedorAPI("almeida")
+
+
+def test_busca_acha_pelo_vocabulario_da_loja(base, monkeypatch):
+    """Casos reais: o operador achava à mão o que a busca não trazia."""
+    f = _com_produtos(monkeypatch, [
+        ("TUBO PARA ÁGUA FRIA NORDEPLAST CL 12 DN32 6M", 30.0),     # = tubo soldável
+        ("ASSENTO HERC SANITÁRIO ECONÔMICO PRATICO BEGE", 20.0),    # = tampa de vaso
+        ("CAP ESGOTO PLASTILIT DN100", 5.0),
+        ("TÊ SOLDÁVEL AMANCO DN75", 40.0)])
+    nome = lambda desc: [r.descricao_encontrada for r in f.buscar(desc)][:1]
+    assert nome("cano soldavel de 32mm vara c/ 6m") == ["TUBO PARA ÁGUA FRIA NORDEPLAST CL 12 DN32 6M"]
+    assert nome("tampa para vaso sanitario") == ["ASSENTO HERC SANITÁRIO ECONÔMICO PRATICO BEGE"]
+    assert nome("CAP ESG 100MM .") == ["CAP ESGOTO PLASTILIT DN100"]          # abreviação
+    assert nome("te pvc de 75mm") == ["TÊ SOLDÁVEL AMANCO DN75"]
+
+
+def test_busca_poe_a_medida_certa_na_frente_da_mais_barata(base, monkeypatch):
+    f = _com_produtos(monkeypatch, [
+        ("BUCHA REDUÇÃO CURTA SOLDÁVEL CORR PLASTIK DN25X20", 0.20),
+        ("BUCHA REDUÇÃO LONGA SOLDÁVEL PLASTUBOS DN50X32", 2.75),
+        ("BUCHA REDUÇÃO LONGA SOLDÁVEL AMANCO DN50X32", 3.10)])
+    achados = [r.descricao_encontrada for r in f.buscar("reducao soldavel de 50 p/ 32")]
+    assert achados[:2] == ["BUCHA REDUÇÃO LONGA SOLDÁVEL PLASTUBOS DN50X32",
+                           "BUCHA REDUÇÃO LONGA SOLDÁVEL AMANCO DN50X32"]
+
+
+def test_busca_mostra_ate_8_opcoes_e_o_que_ja_e_do_cliente_primeiro(base, monkeypatch):
+    from pregoes.matcher import ProdutoCatalogo
+    f = _com_produtos(monkeypatch, [(f"REGISTRO ESFERA SOLDÁVEL MARCA{k} DN25", 5.0 + k)
+                                    for k in range(12)])
+    achados = f.buscar("registro esfera soldavel 25mm")
+    assert len(achados) == config.API_MAX_OPCOES_POR_ITEM == 8
+    assert [r.preco for r in achados] == sorted(r.preco for r in achados)      # iguais: mais barato 1º
+    conhecido = achados[5].codigo_fornecedor
+    idx = {("almeida", conhecido): ProdutoCatalogo(
+        produto_id=7, descricao_canonica="registro do cliente", marca=None,
+        codigo_almeida=conhecido, codigo_dantas=None, unidade_padrao="UN")}
+    com = f.buscar("registro esfera soldavel 25mm", idx_codigo=idx)
+    assert com[0].codigo_fornecedor == conhecido and com[0].no_catalogo
+
+
 def test_busca_sem_nada_parecido_volta_vazia(base):
     api.sincronizar("almeida")
     assert api.FornecedorAPI("almeida").buscar("CIMENTO CP II 50KG") == []

@@ -865,6 +865,35 @@ máquina (§9) — atualizar o CLAUDE.md quando o servidor for validado.
 **Condição.** Vale se o teste de IP (Fase 1) passar; se os fornecedores
 bloquearem o IP da VPS, pedir reembolso e repensar.
 
+### Q24. Qualidade da busca na cópia da API — 🟡 melhorada na v1.1.25 (2026-11-30); segue em observação
+
+**Contexto.** O responsável pediu para medir e melhorar a busca com os editais
+que já existem. Medição e resultado: README_TECNICO, "Ordem das opções e
+escolha padrão". Resumo: a ordem passou a considerar as medidas do pedido e o
+substantivo, num vocabulário comum a edital e cadastro; a lista da API mostra
+8 opções.
+
+**Decisões tomadas sem perguntar (seguindo o recomendado), para revisão:**
+- **8 opções por item** na Almeida (eram 5). Alternativa: manter 5 (lista mais
+  curta; o produto escolhido aparece em 60% em vez de 69%) ou 10 (76%).
+- **A escolha padrão mudou para todos os fornecedores** (inclusive resultados
+  do site, quando a Dantas voltar): medida certa vence o mais barato. Entre
+  produtos equivalentes continua valendo o menor preço.
+- **3% dos itens ficam sem resultado** onde antes vinha algo — conferido por
+  amostra: quase tudo era produto de outra categoria. O operador procura à mão.
+- **Pregões já buscados não mudam** (as escolhas ficam como estão); a ordem
+  nova vale para buscas feitas a partir da v1.1.25.
+
+**O que não foi resolvido:**
+- Casos em que o edital usa polegada e o cadastro usa DN ("curva 3/4" = DN25)
+  — equivalência existe no domínio, mas não foi incluída (risco de casar
+  errado em roscável × soldável). Precisa de confirmação do cliente.
+- "Cabo PP 2 x 2,5mm" e afins: a Almeida não tem o produto com esse nome na
+  tabela; a busca agora devolve vazio em vez de broca.
+- O gabarito tem ruído; o ideal é o cliente/operadores apontarem os casos
+  errados no uso real. **Default:** ajustar por caso real, um sinônimo por
+  linha em `ranking._SINONIMOS`, sempre com teste.
+
 ### Q23. API de Integração dos fornecedores (Agile B2B) — 🟡 Almeida IMPLEMENTADA (v1.1.22, 2026-11-30); falta a Dantas
 
 **Contexto.** Depois da Q22 o cliente falou com os fornecedores e recebeu o

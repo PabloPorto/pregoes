@@ -169,11 +169,35 @@ loja deles). Módulo: `pregoes/api_integracao.py` (docstring com as decisões).
   antiga em mãos → segue com a antiga.
 - **Busca:** `FornecedorAPI` tem o formato das classes do scraper e é o que
   `obter_sessao_viva` devolve quando a API está ligada — lote, busca manual,
-  Camada 0 (código) e aprendizado funcionam sem mudança. As camadas de
-  consulta, o filtro de relevância e o ranking são os do site; só os
-  candidatos vêm da cópia (palavras em comum pesadas por raridade, com
-  "25mm" = "DN25" = "25"). O cache de preços de 2 dias (do site) não é lido
-  nem gravado para fornecedor com API.
+  Camada 0 (código) e aprendizado funcionam sem mudança. As consultas são as
+  do site (`_montar_camadas`, parando na 1ª que traz produto relevante) e o
+  corte é a `relevancia()` de sempre; os candidatos vêm da cópia (palavras em
+  comum pesadas por raridade). O cache de preços de 2 dias (do site) não é
+  lido nem gravado para fornecedor com API.
+- **Ordem das opções e escolha padrão (v1.1.25) — `ranking.nota`.** A
+  relevância empatava em 1,0 e o mais barato vencia com a medida errada. A
+  nota = relevância × medidas do pedido presentes no nome × substantivo do
+  pedido, calculada num vocabulário comum a edital e cadastro
+  (`ranking.canon`: DN25 = 25mm, "1|2" = 1/2, tubo soldável = "tubo para água
+  fria", tampa de vaso = assento, abreviações "esg"/"sold"/"trip."). Vale
+  para a lista da API e para a escolha padrão das duas interfaces
+  (`chave_default_opcao`), de qualquer fornecedor. Mostra até 8 opções por
+  item (`config.API_MAX_OPCOES_POR_ITEM`).
+  **Como foi medido** (gabarito = 600 escolhas da Almeida que os operadores
+  aceitaram em planilhas; 1/3 separado como controle, não usado no ajuste):
+  | no grupo de controle | antes | depois |
+  |---|---|---|
+  | 1º resultado com todas as medidas do pedido | 53% | 76% |
+  | operador TROCOU o padrão antigo: escolhido em 1º | 5% | 12% |
+  | operador TROCOU o padrão antigo: escolhido entre as opções | 48% | 69% |
+  | operador MANTEVE o padrão antigo: continua em 1º | 100% | 84% |
+  Em 1.753 descrições de editais: 1º resultado sem NENHUMA medida do pedido
+  caiu de 36% para 16%; 3% dos itens deixam de ter resultado — quase tudo
+  lixo da ordem antiga (cabo PP → broca, biodigestor → botão de descarga).
+  **Limites conhecidos:** o gabarito tem ruído (muitas escolhas "aceitas"
+  eram o padrão antigo com a medida errada), então 12% em 1º é piso, não
+  teto; a `relevancia()` em si não foi mexida; sinônimos novos entram em
+  `ranking._SINONIMOS`, um caso real por linha.
 - **Preço** = `preco1` da tabela × (1 − desconto), 2 casas. Bate centavo a
   centavo com o site em 31 de 40 produtos medidos; promoções do site não vêm
   pela API (o preço da API fica acima — o lado seguro).

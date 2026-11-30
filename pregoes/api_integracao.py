@@ -13,10 +13,11 @@ Decisões:
   instantânea, sem limite de consultas do site e sem login com reCAPTCHA.
   A cópia vale `config.API_COPIA_VALIDADE_HORAS`; a busca em lote renova
   quando venceu (`garantir_copia`).
-- **A busca reaproveita a do site.** `FornecedorAPI` tem o mesmo formato das
-  classes do scraper: as camadas de consulta, o filtro de relevância e o
-  ranking são OS MESMOS (`AlmeidaDistribuidor.buscar`); só a fonte dos
-  candidatos muda (rapidfuzz sobre a cópia, no lugar da busca do site).
+- **A busca segue o formato da do site.** `FornecedorAPI` tem os métodos das
+  classes do scraper; as consultas são as mesmas (`_montar_camadas`), o corte
+  é o da `relevancia()` de sempre. O que muda é a fonte dos candidatos (a
+  cópia) e a ORDEM: `ranking.nota` (relevância × medidas do pedido ×
+  substantivo), medida contra 600 escolhas reais dos operadores.
 - **Preço = tabela do cliente × (1 − desconto).** Na Almeida, a tabela 1
   ("01 - PARAIBA (PB->PB)") a 80% bateu centavo a centavo com o preço do site
   em 31 de 40 produtos (2026-11-30); o responsável confirmou que o cliente é
@@ -46,7 +47,7 @@ from typing import Callable, Iterator, Optional
 
 from rapidfuzz import fuzz
 
-from . import config, credenciais, db
+from . import config, credenciais, db, ranking
 from .normalizador import normalizar_descricao
 
 _log = logging.getLogger(__name__)
@@ -291,9 +292,8 @@ def garantir_copia(fornecedor: str, progresso: Optional[Callable[[str], None]] =
 # Busca na cópia — mesmo formato das classes do scraper
 # --------------------------------------------------------------------------
 
-# Palavras que não distinguem produto nenhum (não pesam na escolha).
-_VAZIAS = frozenset("de da do das dos para com sem e em a o x c/ p/ por".split())
 _RE_MEDIDA = re.compile(r"^(?:dn)?(\d+(?:[.,]\d+)?)(?:mm)?$")
+_RE_X_COMPOSTO = re.compile(r"(?<=[\d\"'])x(?=\d)")
 
 
 def _chave(token: str) -> str:
@@ -304,8 +304,19 @@ def _chave(token: str) -> str:
     return f"#{m.group(1).replace(',', '.')}" if m else token
 
 
-def _chaves(texto_normalizado: str) -> set[str]:
-    return {_chave(t) for t in texto_normalizado.split() if t not in _VAZIAS}
+def _chaves(texto_canon: str) -> set[str]:
+    """Palavras de busca de um texto no vocabulário comum (`ranking.canon`).
+    Medida composta é separada: "20x1/2" → #20 e 1/2; "3/16x3" → 3/16 e #3."""
+    saida: set[str] = set()
+    for tok in texto_canon.split():
+        tok = tok.strip(".,;()\"'")
+        if not tok or tok in ranking.PALAVRAS_VAZIAS:
+            continue
+        for parte in _RE_X_COMPOSTO.split(tok):
+            parte = parte.strip(".,;()\"'")
+            if parte:
+                saida.add(_chave(parte))
+    return saida
 
 
 def _slug(texto: str) -> str:
@@ -313,19 +324,15 @@ def _slug(texto: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", t).strip("-")
 
 
-class _SemEspera:
-    """A cópia é local: nada a esperar entre consultas."""
-
-    def acquire(self) -> None:
-        return None
-
-
 class FornecedorAPI:
     """Fornecedor atendido pela cópia do catálogo (sem navegador, sem site).
 
-    `buscar` é o MESMO método da Almeida do scraper (camadas de consulta +
-    filtro de relevância + ranking): ele só precisa de `_buscar_query`,
-    `_rate_limiter` e `_page`, que esta classe fornece."""
+    Mesmo formato das classes do scraper (`buscar`, `buscar_por_codigo`), para
+    o lote, a Camada 0 e o aprendizado funcionarem sem mudança. As consultas
+    são as do site (`scraper._montar_camadas`, parando na 1ª que traz produto
+    relevante); os candidatos vêm da cópia, pelas palavras em comum pesadas
+    pela raridade; a ordem e o corte são da `ranking.nota` (relevância ×
+    medidas × substantivo) — ver a medição no topo daquela seção."""
 
     sem_navegador = True
     _http_cookie = None
@@ -338,7 +345,6 @@ class FornecedorAPI:
             raise ErroAPI(f"API da {nome.capitalize()} não configurada")
         self.nome = nome
         self._fator = 1 - cred["desconto_pct"] / 100
-        self._rate_limiter = _SemEspera()
         self._scraper = scraper
         conn = db.conectar()
         try:
@@ -352,16 +358,25 @@ class FornecedorAPI:
         self._copia_em = (ultima_copia(nome) or {}).get("concluida_em")
         self._produtos = [tuple(r) for r in rows]
         self._por_codigo = {r[0]: i for i, r in enumerate(self._produtos)}
-        self._nomes = [normalizar_descricao(r[1]) for r in self._produtos]
+        # Nomes no vocabulário comum a pedido e cadastro (DN25 = 25mm, tubo
+        # para água fria = tubo soldável…).
+        self._nomes = [ranking.canon(normalizar_descricao(r[1])) for r in self._produtos]
         # Índice palavra → produtos, para escolher candidatos como um buscador:
         # pelas palavras em comum, pesadas pela raridade (IDF).
-        self._indice: dict[str, list[int]] = {}
         self._chaves_nome = [_chaves(n) for n in self._nomes]
+        self._indice: dict[str, list[int]] = {}
         for i, chaves in enumerate(self._chaves_nome):
             for k in chaves:
                 self._indice.setdefault(k, []).append(i)
         n = len(self._produtos)
         self._peso = {k: math.log(n / len(v)) for k, v in self._indice.items()}
+        # Abreviações do edital ("sold", "esg", "trip") → palavras do cadastro
+        # que começam assim.
+        self._por_prefixo: dict[str, list[str]] = {}
+        for k in self._indice:
+            if k.isalpha() and len(k) >= 5:
+                for tam in range(3, min(len(k), 7)):
+                    self._por_prefixo.setdefault(k[:tam], []).append(k)
         self.carregada_em = time.monotonic()
 
     def atual(self, validade: bool) -> bool:
@@ -374,11 +389,6 @@ class FornecedorAPI:
             return False
         return not (validade and copia_vencida(self.nome))
 
-    # o método da Almeida (ver docstring da classe)
-    def buscar(self, descricao: str, _log=None, idx_codigo=None):
-        return self._scraper.AlmeidaDistribuidor.buscar(
-            self, descricao, _log=_log, idx_codigo=idx_codigo)
-
     def _resultado(self, i: int, confianca: str):
         codigo, nome, marca, ncm, preco_tabela = self._produtos[i]
         base = _SITES.get(self.nome)
@@ -387,52 +397,95 @@ class FornecedorAPI:
             codigo_fornecedor=codigo, confianca=confianca, fornecedor=self.nome,
             ncm=ncm, url=f"{base}/{_slug(nome)}-{codigo}-1" if base else None)
 
-    def _buscar_query(self, _page, query: str, confianca: str) -> list:
-        alvo = normalizar_descricao(query)
-        if not alvo:
+    # --- candidatos ----------------------------------------------------------
+    def _pesos_do_pedido(self, alvo: str) -> dict[str, float]:
+        pesos: dict[str, float] = {}
+        for k in _chaves(alvo):
+            if k in self._indice:
+                pesos[k] = self._peso[k]
+            elif k.isalpha() and 3 <= len(k) <= 6:
+                expandidas = self._por_prefixo.get(k, [])
+                if 0 < len(expandidas) <= 6:        # abreviação clara, não um prefixo qualquer
+                    for e in expandidas:
+                        pesos[e] = self._peso[e] * 0.8
+        return pesos
+
+    def _candidatos(self, alvo: str, menos_sobra: bool = False) -> list[int]:
+        """Os produtos com mais palavras do pedido (no vocabulário comum) em
+        comum, pesadas pela raridade; empate decidido pela semelhança do
+        texto. O corte de relevância vem depois."""
+        pesos = self._pesos_do_pedido(alvo)
+        pontos: dict[int, float] = {}
+        for k, w in pesos.items():
+            for i in self._indice.get(k, ()):
+                pontos[i] = pontos.get(i, 0.0) + w
+        if not pontos:
             return []
-        if alvo in self._por_codigo:       # busca por código (Camada 0 / manual)
-            return [self._resultado(self._por_codigo[alvo], confianca)]
-        return [self._resultado(i, confianca) for i in self._candidatos(alvo)]
+        melhores = sorted(pontos, key=pontos.__getitem__, reverse=True)[:_CANDIDATOS_POR_CONSULTA * 3]
+        pedidas = set(pesos)
+
+        def _ordem(i: int) -> tuple:
+            # Busca MANUAL: em empate, vem antes o nome com MENOS palavras
+            # sobrando ("LUVA SOLDÁVEL ... DN20" antes de "LUVA PARA ELETRODUTO
+            # SOLDÁVEL ... DN20" para "luva soldável 20mm") — o operador lê na
+            # ordem em que vem. No lote quem ordena é a nota, depois.
+            sobra = len(self._chaves_nome[i] - pedidas) if menos_sobra else 0
+            return (-pontos[i], sobra, -fuzz.token_set_ratio(alvo, self._nomes[i]))
+        return sorted(melhores, key=_ordem)[:_CANDIDATOS_POR_CONSULTA]
+
+    # --- busca do lote -------------------------------------------------------
+    def buscar(self, descricao: str, _log=None, idx_codigo: Optional[dict] = None) -> list:
+        if not descricao or not descricao.strip():
+            return []
+        minimo = self._scraper._RELEVANCIA_MINIMA
+        pedido = ranking.Pedido(descricao)
+        consultas = [(conf, ranking.canon(normalizar_descricao(q)))
+                     for conf, q in self._scraper._montar_camadas(descricao)]
+        consultas.append(("variacao", pedido.produto))
+        for confianca, consulta in consultas:
+            notas = [(i,) + ranking.nota(pedido, self._produtos[i][1], self._nomes[i])
+                     for i in self._candidatos(consulta)]
+            relevantes = [x for x in notas if x[1] >= minimo]
+            if _log is not None:
+                from .diagnostico import LogQueryInterna
+                _log.queries_textuais.append(LogQueryInterna(
+                    nivel=confianca, query=consulta, n_brutos=len(notas),
+                    n_passaram=len(relevantes),
+                    melhor_relevancia=max((x[1] for x in notas), default=0.0),
+                    parou_aqui=bool(relevantes)))
+            if relevantes:
+                return self._melhores(relevantes, confianca, idx_codigo)
+        if _log is not None:
+            _log.caiu_fallback = True
+        return []
+
+    def _melhores(self, relevantes: list, confianca: str, idx_codigo: Optional[dict]) -> list:
+        """Ordena por nota (2 casas), medida sobrando e preço; corta os que a
+        nota derrubou (substantivo/medida errados) e fica com as N melhores.
+        Produto que o cliente já tem no catálogo (por código) vem primeiro."""
+        minimo = self._scraper._RELEVANCIA_MINIMA * 0.8
+        ordenados = sorted(
+            (-round(valor, 2), sobra, self._produtos[i][4], i)
+            for i, _rel, valor, sobra in relevantes if valor >= minimo)
+        saida = [self._resultado(i, confianca) for _n, _s, _p, i in ordenados]
+        saida = self._scraper._marcar_conhecidos(saida, idx_codigo)
+        saida.sort(key=lambda r: not r.no_catalogo)        # estável: mantém a ordem da nota
+        return saida[:config.API_MAX_OPCOES_POR_ITEM]
+
+    def buscar_por_codigo(self, codigo: str) -> list:
+        i = self._por_codigo.get(str(codigo or "").strip())
+        return [self._resultado(i, "exato")] if i is not None else []
 
     def buscar_manual(self, termo: str, limite: int) -> list:
         """A barra "procurar no fornecedor": nome ou código, na ordem em que o
-        operador vai ler (sem o filtro de relevância, como a busca do site)."""
+        operador vai ler (sem o corte de relevância, como a busca do site)."""
         alvo = normalizar_descricao(termo)
         if not alvo:
             return []
         if alvo in self._por_codigo:
             return [self._resultado(self._por_codigo[alvo], "variacao")]
         return [self._resultado(i, "variacao")
-                for i in self._candidatos(alvo, menos_sobra=True)[:max(1, limite)]]
-
-    def _candidatos(self, alvo: str, menos_sobra: bool = False) -> list[int]:
-        """Os produtos com mais palavras do pedido em comum (pesadas pela
-        raridade); empate decidido pela semelhança do texto. O filtro de
-        relevância de verdade vem depois, no `buscar` do scraper."""
-        pontos: dict[int, float] = {}
-        for k in _chaves(alvo):
-            for i in self._indice.get(k, ()):
-                pontos[i] = pontos.get(i, 0.0) + self._peso[k]
-        if not pontos:
-            return []
-        melhores = sorted(pontos, key=pontos.__getitem__, reverse=True)[:_CANDIDATOS_POR_CONSULTA * 3]
-        pedidas = _chaves(alvo)
-
-        def _ordem(i: int) -> tuple:
-            # Busca MANUAL: em empate, vem antes o nome com MENOS palavras
-            # sobrando ("LUVA SOLDÁVEL ... DN20" antes de "LUVA PARA ELETRODUTO
-            # SOLDÁVEL ... DN20" para "luva soldável 20mm") — o operador lê na
-            # ordem em que vem. No LOTE não: quem ordena é a relevância depois,
-            # e medido em 806 itens reais o desempate afastava o resultado do
-            # que o site achava (361 → 347 itens com o 1º do site entre os 5).
-            sobra = len(self._chaves_nome[i] - pedidas) if menos_sobra else 0
-            return (-pontos[i], sobra, -fuzz.token_set_ratio(alvo, self._nomes[i]))
-        return sorted(melhores, key=_ordem)[:_CANDIDATOS_POR_CONSULTA]
-
-    def buscar_por_codigo(self, codigo: str) -> list:
-        i = self._por_codigo.get(str(codigo or "").strip())
-        return [self._resultado(i, "exato")] if i is not None else []
+                for i in self._candidatos(ranking.canon(alvo), menos_sobra=True)[:max(1, limite)]]
 
     def __exit__(self, *_a) -> None:
         return None

@@ -22,7 +22,7 @@ from typing import Any, Callable, Iterable, Optional
 from pregoes import config
 from pregoes.exportador import SelecaoFornecedor
 from pregoes.normalizador import normalizar_descricao, relevancia
-from pregoes.ranking import bonus_codigo
+from pregoes.ranking import bonus_codigo, ordem_casamento
 
 # --------------------------------------------------------------------------
 # Ranking e escolha
@@ -31,12 +31,15 @@ from pregoes.ranking import bonus_codigo
 
 def chave_default_opcao(item_desc: str, o) -> tuple:
     """Chave de ordenação das opções (menor vence): escolha anterior do
-    operador > já no catálogo > código forte do edital > relevância > menor
-    preço. Origem: `_chave_default_opcao` (app.py L3055)."""
+    operador > já no catálogo > código forte do edital > nota de casamento
+    (relevância × medidas do pedido × substantivo — `ranking.nota`) > medida
+    sobrando > menor preço. Origem: `_chave_default_opcao` (app.py L3055); a
+    nota entrou em 2026-11-30 no lugar da relevância pura, que empatava em 1,0
+    e deixava o mais barato vencer com a medida errada."""
     return (-int(getattr(o, "veio_por_aprendizado", False)),
             -int(getattr(o, "no_catalogo", False)),
             -bonus_codigo(item_desc, o.descricao_encontrada),
-            -relevancia(item_desc, o.descricao_encontrada), o.preco)
+            *ordem_casamento(item_desc, o.descricao_encontrada), o.preco)
 
 
 def melhor_opcao(item_desc: str, opcoes: list):
