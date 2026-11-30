@@ -865,7 +865,7 @@ máquina (§9) — atualizar o CLAUDE.md quando o servidor for validado.
 **Condição.** Vale se o teste de IP (Fase 1) passar; se os fornecedores
 bloquearem o IP da VPS, pedir reembolso e repensar.
 
-### Q23. API de Integração dos fornecedores (Agile B2B) — 🟡 ABERTA desde 2026-11-22: faltam as credenciais
+### Q23. API de Integração dos fornecedores (Agile B2B) — 🟡 ABERTA: Almeida com acesso (2026-11-30); falta a Dantas
 
 **Contexto.** Depois da Q22 o cliente falou com os fornecedores e recebeu o
 "Manual técnico — API de Integração v1" da **Agile B2B** (a plataforma de loja
@@ -897,8 +897,38 @@ nenhuma chamada autenticada):**
 3. **Qual tabela de preço é a do cliente** (código/id) e qual filial — na API o
    preço é por tabela, não "o preço de quem está logado".
 
-**Default adotado:** nada implementado. A busca segue como na Q22 (memória de
-2 dias; login bloqueado).
+**Descoberta de 2026-11-30 — Almeida (credenciais recebidas da TI deles).**
+Feita a pedido do responsável, só com leitura, ~90 consultas espaçadas. As
+credenciais NÃO foram gravadas no repositório nem no servidor (o arquivo
+temporário foi apagado ao fim).
+- Login `POST /api/usuario/login` OK (JWT + refresh). A Cloudflare deles
+  bloqueia o User-Agent padrão do Python (erro 1010); com um identificador
+  próprio (`Pregoes-Integracao/<versão>`, sem fingir navegador) passa.
+- Permissões conferem: produtos, marcas, tabelas_preco,
+  produtos_tabelas_preco e produtos_filiais respondem; clientes, tributos e
+  filiais devolvem 401 (o teste negativo do manual).
+- Catálogo: 30.946 produtos; **o `codigo` da API é o mesmo código que o
+  sistema já guarda do site** (40 de 40 achados) — casamento direto.
+- `produtos_tabelas_preco/{id}` dá erro 800 do lado deles; o que funciona é
+  `produtos_tabelas_preco?id_produto=<id>`.
+- 37 tabelas de preço (por UF de origem→destino, marketplace, e-commerce).
+- **Tabela do cliente (deduzida, não confirmada):** comparando 40 preços que o
+  sistema viu no site em 16–17/11 com a API, em **31 de 40 o preço do site é
+  exatamente 80% da tabela 1 — "01 - PARAIBA (PB->PB)"** (o cliente é da PB).
+  Nas outras 9: 2 em 60% (promoção, provavelmente) e 7 entre 78% e 97%
+  (preço que mudou desde 16/11 ou promoção). Nenhuma outra tabela tem
+  proporção constante.
+- **Os 20% não estão explicados.** Hipóteses: desconto da condição de
+  pagamento que o sistema aplica no site (boleto Bradesco à vista, mínimo
+  R$ 300) ou desconto comercial da conta do cliente. A API liberada não tem
+  como separar (condições de pagamento e precificadores não foram pedidos).
+  **Pergunta para a Almeida:** "minha tabela é a 1 (PB->PB)? Os 20% abaixo
+  dela que vejo no site são da condição à vista ou desconto da minha conta?
+  Vale para todos os produtos?"
+
+**Default adotado:** nada implementado ainda. A busca segue como na Q22.
+Se for implementar antes da resposta: preço = tabela 1 × 0,80 para a Almeida,
+**marcado na tela como "preço estimado pela API"** até a confirmação.
 
 **Decisões que virão quando houver credencial (são do responsável — §15):**
 - Trocar o robô do site pela API muda a arquitetura da busca: o caminho natural
