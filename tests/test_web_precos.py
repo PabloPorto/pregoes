@@ -505,14 +505,25 @@ def test_login_recusado_responde_com_os_precos_guardados(busca, web):
     assert "nenhum resultado em NENHUM" not in html
 
 
-def test_login_recusado_sem_nada_guardado_continua_avisando(busca, web):
+def test_login_recusado_sem_nada_guardado_diz_a_causa_e_nao_manda_esperar(busca, web, monkeypatch):
     busca.login_falha = {"dantas"}
+    sessao_falsa = scraper.obter_sessao_viva
+
+    def _recusa(nome, aguardando=None):
+        if nome == "dantas":
+            raise RuntimeError(scraper._MSG_LOGIN_RECUSADO.format(nome="Dantas"))
+        return sessao_falsa(nome)
+    monkeypatch.setattr(scraper, "obter_sessao_viva", _recusa)
     p = _pregao(web, 6)
     _buscar(web, p.slug)
     p = Pregao.abrir(p.slug)
     erro = next(e for e in p["erros_busca"] if e.fornecedor == "dantas")
     assert "Usei os preços guardados" not in erro.mensagem
-    assert p["avisos_lote_vazio"] == regras.avisos_lote_vazio([("dantas", 0, 0, 6)], 6)
+    (aviso,) = p["avisos_lote_vazio"]
+    assert "não deixou o sistema entrar" in aviso and "sem nenhum preço da Dantas" in aviso
+    html = web.get(f"/pregao/{p.slug}/precos").text
+    assert "Tentar de novo agora não resolve" in html
+    assert "nenhum resultado em NENHUM" not in html
 
 
 def test_memoria_de_precos_vencida_nao_e_usada(busca, web):

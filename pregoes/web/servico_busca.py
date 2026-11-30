@@ -130,6 +130,7 @@ class _Lote:
         self.cache_misses = 0
         self.stats: list[tuple[str, int, int, int]] = []   # (nome, ok, variação, vazio)
         self.avisos_memoria: list[str] = []   # fornecedor sem login, respondido do cache
+        self.sem_login: set[str] = set()      # login recusado pela proteção contra robôs
 
     # --- progresso: roda na thread da TAREFA (o no_navegador devolve) --------
     def progresso(self, frac: float, detalhe: str, feitos: int, total: int,
@@ -207,6 +208,18 @@ class _Lote:
         self.erros.append(scraper.ErroBusca(
             indice_item=-1, fornecedor=nome, descricao_resumo="(login/inicialização)",
             mensagem=mensagem))
+        recusado = scraper._MARCA_LOGIN_RECUSADO in str(exc)
+        if recusado:
+            self.sem_login.add(nome)
+        if recusado and not achados:
+            # No lugar do aviso genérico "site instável, aguarde alguns
+            # minutos": esperar não resolve, e o aviso fazia os operadores
+            # repetirem a busca (~20 vezes entre 17 e 23/11 — Q22).
+            self.avisos_memoria.append(
+                f"<b>Atenção — {nome.capitalize()}:</b> o site não deixou o sistema "
+                "entrar (proteção contra robôs). Esta busca ficou <b>sem nenhum preço "
+                f"da {nome.capitalize()}</b>. Tentar de novo agora não resolve — o "
+                "acesso depende do fornecedor liberar (avise o suporte).")
         if achados:
             self.avisos_memoria.append(
                 f"<b>Atenção — {nome.capitalize()}:</b> o site não deixou o sistema "
@@ -474,7 +487,10 @@ def executar_busca(slug: str, indices: Optional[list[int]], tarefa: Tarefa) -> O
                            pregao.selecoes, pregao.itens_nao_usar)
         estado["erros_busca"] = lote.erros
         estado["avisos_pagamento"] = avisos_pagamento
-        estado["avisos_lote_vazio"] = (regras.avisos_lote_vazio(lote.stats, lote.total)
+        # Fornecedor sem login já tem o aviso dele (avisos_memoria): o de "site
+        # instável" diria para esperar, o que não resolve.
+        stats_com_login = [st for st in lote.stats if st[0] not in lote.sem_login]
+        estado["avisos_lote_vazio"] = (regras.avisos_lote_vazio(stats_com_login, lote.total)
                                        + regras.avisos_recusa(lote.erros)
                                        + lote.avisos_memoria)
         pregao.salvar()
