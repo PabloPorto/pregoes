@@ -89,6 +89,21 @@ def test_numero_de_referencia_nao_e_medida_sobrando():
     assert tigre == bosch
 
 
+def test_sem_nenhuma_medida_do_pedido_a_sobra_nao_decide():
+    # caso real (pregão 51 de Guarabira): vencia a "para fluorescente", R$ 36
+    pedido = "ABRACADEIRA DE ACO 12-20 COM NORMA ABNT"
+    aco = ranking.ordem_casamento(pedido, "ABRACADEIRA TRAMONTINA DE ACO GALVANIZADO TIPO D 3/4")
+    fluor = ranking.ordem_casamento(pedido, "ABRAÇADEIRA DE AÇO PARA FLUORESCENTE T05 DECORLUX C/100")
+    assert aco[1] == fluor[1] == 0 and aco <= fluor
+
+
+def test_lado_da_porta_casa_com_o_cadastro():
+    pedido = "Porta de aluminio veneziana 80x210 com vidro, BCA esquerda."
+    esq = _valor(pedido, "PORTA DE ALUMÍNIO QUALITY VENEZIANA HOME LADO ESQUERDO 80X2.10")
+    dir_ = _valor(pedido, "PORTA DE ALUMÍNIO QUALITY VENEZIANA HOME LADO DIREITO 80X2.10")
+    assert esq > dir_
+
+
 def test_pedido_sem_medida_nao_muda_a_relevancia():
     from pregoes.normalizador import relevancia
     pedido, nome = "FITA ISOLANTE", "FITA ISOLANTE THOMPSON 19MM X 20M"

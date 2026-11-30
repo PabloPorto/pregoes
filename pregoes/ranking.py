@@ -80,6 +80,8 @@ _SINONIMOS = (
     (re.compile(r"\btrip\.(?=\s|$)"), "tripolar"),
     (re.compile(r"\bbip\.(?=\s|$)"), "bipolar"),
     (re.compile(r"\bmonop?\.(?=\s|$)"), "unipolar"),
+    (re.compile(r"\besquerd[ao]\b"), "esquerdo"),    # porta "esquerda" × "LADO ESQUERDO"
+    (re.compile(r"\bdireit[ao]\b"), "direito"),
 )
 _BUCHA_N = re.compile(r"\b(?:s|n|no|nº|n°|n\.)\s?(\d{1,2})\b")   # bucha "s10" = nº 10
 _ESPACOS = re.compile(r"\s+")
@@ -197,8 +199,9 @@ def nota(pedido: Pedido, nome: str, nome_canon: str | None = None) -> tuple[floa
     nota: relevância × medidas do pedido presentes (até −20%) × substantivo
         (o do pedido abre o nome: ×1; aparece depois ou só a 2ª palavra abre:
         ×0,9; não aparece: ×0,6);
-    sobra: quantas medidas do produto o pedido NÃO citou (0–2), para
-        desempate — "tê 75" prefere TÊ DN75 a TÊ REDUÇÃO DN75X50."""
+    sobra: quantas medidas do produto o pedido NÃO citou (0–2), contadas só
+        quando alguma medida do pedido bate; para desempate — "tê 75" prefere
+        TÊ DN75 a TÊ REDUÇÃO DN75X50."""
     from .normalizador import normalizar_descricao, relevancia
     if nome_canon is None:
         nome_canon = canon(normalizar_descricao(nome))
@@ -206,8 +209,13 @@ def nota(pedido: Pedido, nome: str, nome_canon: str | None = None) -> tuple[floa
     valor = rel
     sobra = 0
     if pedido.numeros:
-        valor *= 0.8 + 0.2 * len(pedido.numeros & numeros(nome_canon)) / len(pedido.numeros)
-        sobra = min(len(numeros(nome_canon, sem_embalagem=True) - pedido.numeros), 2)
+        batem = len(pedido.numeros & numeros(nome_canon))
+        valor *= 0.8 + 0.2 * batem / len(pedido.numeros)
+        # Só entre produtos que TÊM alguma medida do pedido: sem nenhuma, os
+        # números do nome são outra coisa e não devem decidir (caso real:
+        # "abraçadeira aço 12–20" preferia a de fluorescente à de aço 3/4).
+        if batem:
+            sobra = min(len(numeros(nome_canon, sem_embalagem=True) - pedido.numeros), 2)
     if pedido.cabeca:
         palavras = nome_canon.split()
         pos = next((k for k, t in enumerate(palavras) if _mesma_palavra(pedido.cabeca, t)), None)
