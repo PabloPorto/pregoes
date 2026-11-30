@@ -4,7 +4,7 @@ Subir em desenvolvimento:  python run_web.py   (http://127.0.0.1:8502)
 
 Mapa de endereços:
     /                         Início
-    /novo                     Novo pregão (envio do PDF)
+    /pregoes/novo             Novo pregão (envio do PDF)
     /pregoes                  Pregões em andamento (todos)
     /pregao/<slug>            → redireciona para a etapa em que o pregão está
     /pregao/<slug>/leitura    Lendo o PDF (tarefa)
@@ -211,9 +211,12 @@ def do_endereco_antigo(request: Request):
     """Enquanto as duas interfaces conviveram (15–17/11/2026) esta ficava em
     `/novo/…`. Favoritos e abas que ficaram abertas naquele endereço continuam
     funcionando: `/novo/qualquer-coisa` vai para `/qualquer-coisa` (307 mantém
-    o método, então uma ação disparada de uma aba antiga também chega). Só
-    `/novo` exato é a tela Novo pregão."""
-    destino = "/" + request.path_params["resto"]
+    o método, então uma ação disparada de uma aba antiga também chega).
+    Desde 2026-11-30 nenhum endereço do site começa com /novo — a tela Novo
+    pregão foi para `/pregoes/novo` (o responsável pediu o site todo sem /novo,
+    que lembrava a fase das duas interfaces); `/novo` exato leva para lá."""
+    resto = request.path_params.get("resto")
+    destino = "/pregoes/novo" if resto is None else "/" + resto
     if request.url.query:
         destino += "?" + request.url.query
     return RedirectResponse(destino, 307)
@@ -284,8 +287,8 @@ def criar_app() -> Starlette:
     rotas = [
         Route("/", inicio),
         Route("/pregoes", pregoes_em_andamento),
-        Route("/novo", novo),
-        Route("/novo", novo_enviar, methods=["POST"]),
+        Route("/pregoes/novo", novo),
+        Route("/pregoes/novo", novo_enviar, methods=["POST"]),
         Route("/pregao/{slug}", pregao_raiz),
         Route("/pregao/{slug}/leitura", leitura),
         Route("/pregao/{slug}/leitura", leitura_refazer, methods=["POST"]),
@@ -298,6 +301,7 @@ def criar_app() -> Starlette:
     ]
     tratadores = {Exception: _erro_inesperado, 404: _nao_existe}
     if not RAIZ:
+        rotas.append(Route("/novo", do_endereco_antigo, methods=["GET", "POST"]))
         rotas.append(Route("/novo/{resto:path}", do_endereco_antigo,
                            methods=["GET", "POST"]))
         return Starlette(routes=rotas, lifespan=_vida, exception_handlers=tratadores)

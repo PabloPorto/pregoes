@@ -41,7 +41,7 @@
         </div>
         <div class="pe">
           {% if pronta.no_historico %}<span class="mudo pequeno pl-cresce">{{ textos.MSG_CONCLUIDO }}</span>{% else %}<span class="pl-cresce"></span>{% endif %}
-          <a class="btn" href="{{ raiz }}/novo">{{ m.icone('novo') }} Começar um novo pregão</a>
+          <a class="btn" href="{{ raiz }}/pregoes/novo">{{ m.icone('novo') }} Começar um novo pregão</a>
           {% if pronta.no_historico %}<a class="btn fantasma" href="{{ raiz }}/historico">Ver em Planilhas geradas</a>{% endif %}
         </div>
       </section>

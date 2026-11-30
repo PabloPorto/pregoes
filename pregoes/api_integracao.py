@@ -356,8 +356,9 @@ class FornecedorAPI:
         # Índice palavra → produtos, para escolher candidatos como um buscador:
         # pelas palavras em comum, pesadas pela raridade (IDF).
         self._indice: dict[str, list[int]] = {}
-        for i, nome_norm in enumerate(self._nomes):
-            for k in _chaves(nome_norm):
+        self._chaves_nome = [_chaves(n) for n in self._nomes]
+        for i, chaves in enumerate(self._chaves_nome):
+            for k in chaves:
                 self._indice.setdefault(k, []).append(i)
         n = len(self._produtos)
         self._peso = {k: math.log(n / len(v)) for k, v in self._indice.items()}
@@ -394,7 +395,18 @@ class FornecedorAPI:
             return [self._resultado(self._por_codigo[alvo], confianca)]
         return [self._resultado(i, confianca) for i in self._candidatos(alvo)]
 
-    def _candidatos(self, alvo: str) -> list[int]:
+    def buscar_manual(self, termo: str, limite: int) -> list:
+        """A barra "procurar no fornecedor": nome ou código, na ordem em que o
+        operador vai ler (sem o filtro de relevância, como a busca do site)."""
+        alvo = normalizar_descricao(termo)
+        if not alvo:
+            return []
+        if alvo in self._por_codigo:
+            return [self._resultado(self._por_codigo[alvo], "variacao")]
+        return [self._resultado(i, "variacao")
+                for i in self._candidatos(alvo, menos_sobra=True)[:max(1, limite)]]
+
+    def _candidatos(self, alvo: str, menos_sobra: bool = False) -> list[int]:
         """Os produtos com mais palavras do pedido em comum (pesadas pela
         raridade); empate decidido pela semelhança do texto. O filtro de
         relevância de verdade vem depois, no `buscar` do scraper."""
@@ -405,8 +417,18 @@ class FornecedorAPI:
         if not pontos:
             return []
         melhores = sorted(pontos, key=pontos.__getitem__, reverse=True)[:_CANDIDATOS_POR_CONSULTA * 3]
-        return sorted(melhores, key=lambda i: (pontos[i], fuzz.token_set_ratio(alvo, self._nomes[i])),
-                      reverse=True)[:_CANDIDATOS_POR_CONSULTA]
+        pedidas = _chaves(alvo)
+
+        def _ordem(i: int) -> tuple:
+            # Busca MANUAL: em empate, vem antes o nome com MENOS palavras
+            # sobrando ("LUVA SOLDÁVEL ... DN20" antes de "LUVA PARA ELETRODUTO
+            # SOLDÁVEL ... DN20" para "luva soldável 20mm") — o operador lê na
+            # ordem em que vem. No LOTE não: quem ordena é a relevância depois,
+            # e medido em 806 itens reais o desempate afastava o resultado do
+            # que o site achava (361 → 347 itens com o 1º do site entre os 5).
+            sobra = len(self._chaves_nome[i] - pedidas) if menos_sobra else 0
+            return (-pontos[i], sobra, -fuzz.token_set_ratio(alvo, self._nomes[i]))
+        return sorted(melhores, key=_ordem)[:_CANDIDATOS_POR_CONSULTA]
 
     def buscar_por_codigo(self, codigo: str) -> list:
         i = self._por_codigo.get(str(codigo or "").strip())

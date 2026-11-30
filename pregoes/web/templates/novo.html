@@ -4,7 +4,7 @@
 {% block migalhas %}<b>Novo pregão</b>{% endblock %}
 {% block conteudo %}
 <div class="cabecalho"><div class="titulos"><h1>Novo pregão</h1><p>Envie o PDF do edital. O sistema lê a tabela de itens sozinho; você confere antes de buscar os preços.</p></div></div>
-<form class="cartao" action="/novo" method="post" enctype="multipart/form-data" data-async style="max-width:760px">
+<form class="cartao" action="{{ raiz }}/pregoes/novo" method="post" enctype="multipart/form-data" data-async style="max-width:760px">
   <div class="corpo pilha">
     <div class="solta" tabindex="0" role="button" aria-label="Escolher o PDF do edital">
       <div class="icone">{{ m.icone('enviar') }}</div>

@@ -2714,7 +2714,7 @@ def _buscar_no_site(fornecedor: str, termo: str, limite: int) -> list[ResultadoB
             _fechar_sessao_viva(fornecedor)
             forn = api_integracao.FornecedorAPI(fornecedor)
             _sessoes_vivas[fornecedor] = forn
-        achados = forn._buscar_query(None, termo, "variacao")[:max(1, limite)]
+        achados = forn.buscar_manual(termo, limite)
         _logger.info("busca manual %s termo=%r: cópia da API, %d resultado(s)",
                      fornecedor, termo, len(achados))
         return achados

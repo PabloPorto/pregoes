@@ -216,6 +216,22 @@ def test_busca_entende_mm_e_dn_como_a_mesma_medida(base):
     assert "12" not in [r.codigo_fornecedor for r in achados[:1]]
 
 
+def test_busca_manual_poe_primeiro_o_nome_mais_enxuto(base, monkeypatch):
+    produtos = PRODUTOS + [{"id": "17", "codigo": "17", "ncm": None, "id_marca": "1",
+                            "unidade": "UN", "ativo": True,
+                            "nome": "LUVA PARA ELETRODUTO SOLDÁVEL AMANCO DN20"}]
+    import sys
+    monkeypatch.setattr(sys.modules[__name__], "PRODUTOS", produtos)
+    PRECOS["1"].append({"id_produto": "17", "id_tabela_preco": "1", "preco1": 0.5, "ativo": True})
+    try:
+        api.sincronizar("almeida")
+        achados = api.FornecedorAPI("almeida").buscar_manual("luva soldavel 20mm", 10)
+        assert [r.codigo_fornecedor for r in achados][:2] == ["11", "17"]
+        assert api.FornecedorAPI("almeida").buscar_manual("17", 10)[0].codigo_fornecedor == "17"
+    finally:
+        PRECOS["1"].pop()
+
+
 def test_busca_sem_nada_parecido_volta_vazia(base):
     api.sincronizar("almeida")
     assert api.FornecedorAPI("almeida").buscar("CIMENTO CP II 50KG") == []

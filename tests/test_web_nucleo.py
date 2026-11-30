@@ -10,7 +10,7 @@ from pregoes.web.pregao import Pregao, em_andamento, slug_valido
 
 
 def test_telas_basicas_abrem(web):
-    for caminho in ("/", "/pregoes", "/novo", "/historico", "/catalogo", "/configuracoes"):
+    for caminho in ("/", "/pregoes", "/pregoes/novo", "/historico", "/catalogo", "/configuracoes"):
         r = web.get(caminho)
         assert r.status_code == 200, caminho
         assert "Pregões" in r.text
@@ -29,10 +29,10 @@ def test_slug_da_url_e_validado_antes_de_virar_caminho():
 
 
 def test_novo_pregao_exige_orgao_numero_e_pdf(web):
-    r = web.post("/novo", data={"orgao": "", "numero": "1/2026"},
+    r = web.post("/pregoes/novo", data={"orgao": "", "numero": "1/2026"},
                  files={"pdf": ("e.pdf", b"%PDF-1.4 x", "application/pdf")})
     assert r.status_code == 400 and "órgão" in r.json()["erro"]
-    r = web.post("/novo", data={"orgao": "Prefeitura", "numero": "1/2026"},
+    r = web.post("/pregoes/novo", data={"orgao": "Prefeitura", "numero": "1/2026"},
                  files={"pdf": ("e.txt", b"nao sou pdf", "text/plain")})
     assert r.status_code == 400 and "PDF" in r.json()["erro"]
     assert em_andamento() == []
@@ -51,7 +51,7 @@ def test_novo_pregao_cria_rascunho_e_dispara_a_leitura(web, monkeypatch):
         return res
 
     monkeypatch.setattr(servicos.extrator, "extrair_com_pipeline", _fake)
-    r = web.post("/novo", data={"orgao": "Prefeitura de Araruna", "numero": "6/2026"},
+    r = web.post("/pregoes/novo", data={"orgao": "Prefeitura de Araruna", "numero": "6/2026"},
                  files={"pdf": ("edital.pdf", b"%PDF-1.4 conteudo", "application/pdf")})
     assert r.status_code == 200
     destino = r.json()["ir"]
@@ -135,6 +135,18 @@ def test_enderecos_da_fase_novo_continuam_valendo(web):
     # ação disparada de uma aba antiga: o 307 mantém o POST
     r = web.post("/novo/api/tarefas/naoexiste/cancelar", json={})
     assert r.status_code == 400 and "já terminou" in r.json()["erro"]
-    # /novo exato continua sendo a tela Novo pregão
+    # /novo exato leva à tela Novo pregão, que mudou para /pregoes/novo (2026-11-30)
     r = web.get("/novo", follow_redirects=False)
-    assert r.status_code == 200 and "PDF" in r.text
+    assert r.status_code == 307 and r.headers["location"] == "/pregoes/novo"
+    assert "PDF" in web.get("/novo").text
+
+
+def test_nenhum_link_do_site_aponta_para_novo(web):
+    """O responsável pediu o site todo sem /novo (2026-11-30)."""
+    import re
+    web.pregao(n_itens=2)
+    for caminho in ("/", "/pregoes", "/pregoes/novo", "/historico", "/catalogo",
+                    "/configuracoes"):
+        html = web.get(caminho).text
+        assert not re.search(r'(href|action)="/novo', html), caminho
+        assert 'href="/pregoes/novo"' in html or caminho in ("/catalogo", "/configuracoes")

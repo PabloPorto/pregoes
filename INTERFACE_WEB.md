@@ -57,3 +57,13 @@ escolha do ritmo pela tela (o ritmo salvo continua valendo).
 A velocidade da busca em lote (rápida × segura) se escolhe em Configurações →
 Sistema (Q20). A busca continua com a página fechada e é retomada sozinha se
 o serviço reiniciar.
+
+## 2026-11-30 — nenhum endereço com /novo (v1.1.23)
+
+A pedido do responsável, o site inteiro deixa de ter endereços começando com
+`/novo` (lembrava a fase das duas interfaces). A tela **Novo pregão** foi de
+`/novo` para `/pregoes/novo`; `/novo` e `/novo/…` só redirecionam (307) para o
+endereço atual — favoritos antigos continuam funcionando. O Streamlit segue
+desligado no servidor (`pregoes.service` disabled/inactive) e o túnel só
+publica a interface web.
+

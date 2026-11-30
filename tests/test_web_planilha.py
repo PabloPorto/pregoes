@@ -187,7 +187,7 @@ def test_gerar_sem_precos_exporta_o_edital_inteiro_e_registra_no_historico(web, 
     t = web.get(f"/pregao/{p.slug}/planilha?sem_precos=1").text
     assert "Planilha gerada:" in t and log[0][1] in t
     assert f'href="/historico/planilha/{log[0][0]}"' in t and "Baixar planilha matriz" in t
-    assert 'href="/novo"' in t and "Começar um novo pregão" in t
+    assert 'href="/pregoes/novo"' in t and "Começar um novo pregão" in t
     assert 'href="/historico"' in t and "Ver em Planilhas geradas" in t
     assert regras.MSG_CONCLUIDO in t
     assert "Inclui preço/marca/código" not in t
