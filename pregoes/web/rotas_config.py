@@ -66,7 +66,10 @@ def _contexto_fornecedor(forn: str) -> dict:
         "api": {"ligada": api_cred is not None,
                 "client_id": api_cred["client_id"] if api_cred else "",
                 "tabela": api_cred["tabela_preco"] if api_cred else "1",
-                "desconto": f"{api_cred['desconto_pct']:g}" if api_cred else "20",
+                # 20% é o desconto da conta do cliente NA ALMEIDA; em outra loja o
+                # campo começa em 0 para ninguém salvar preço 20% abaixo do real.
+                "desconto": (f"{api_cred['desconto_pct']:g}" if api_cred
+                             else "20" if forn == "almeida" else "0"),
                 "copia": copia, "copia_em": _data_local(copia["concluida_em"]) if copia else "",
                 "tarefa": tarefa_api.retrato() if tarefa_api else None,
                 "erro_copia": falhou.erro if falhou is not None and falhou.estado == "erro" else None},

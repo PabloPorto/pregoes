@@ -166,13 +166,32 @@ def _cliente(fornecedor: str) -> tuple[_Cliente, dict]:
     return _Cliente(cred["client_id"], cred["client_secret"]), cred
 
 
+def _tabela_nao_achada(cli: _Cliente, numero: str) -> Optional[str]:
+    """Quem cola as chaves de uma loja nova não sabe o número da tabela: em vez
+    de um erro seco, a recusa lista as tabelas que a loja tem. None se a lista
+    não dá para ler."""
+    try:
+        tabelas = [t for t in cli.todas_as_paginas("tabelas_preco") if t.get("ativo", True)]
+    except ErroAPI:
+        return None
+    if not tabelas:
+        return None
+    tabelas.sort(key=lambda t: (len(str(t.get("id"))), str(t.get("id"))))
+    lista = "; ".join(f"{t.get('id')} = {t.get('nome')}" for t in tabelas)
+    return f"a tabela de preço {numero} não existe nesta loja. As tabelas dela são: {lista}"
+
+
 def testar(fornecedor: str) -> dict:
     """Login + uma leitura pequena — para a tela de Configurações."""
     cli, cred = _cliente(fornecedor)
     cli.entrar()
     tabela = cli.get(f"tabelas_preco/{cred['tabela_preco']}")
     dados = tabela.get("data") if isinstance(tabela, dict) else None
-    nome = dados.get("nome") if isinstance(dados, dict) else None
+    if not isinstance(dados, dict) or not dados:
+        # A API real responde 200 com "data" vazio para tabela que não existe.
+        raise ErroAPI(_tabela_nao_achada(cli, cred["tabela_preco"])
+                      or f"a tabela de preço {cred['tabela_preco']} não existe nesta loja")
+    nome = dados.get("nome")
     produtos = cli.get("produtos", limit=1, fields="id")
     total = int((produtos.get("meta") or {}).get("total") or 0)
     return {"tabela_nome": nome, "total_produtos": total}

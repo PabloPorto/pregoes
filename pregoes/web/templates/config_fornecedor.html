@@ -28,11 +28,11 @@
       </label>
       <label class="campo">Tabela de preço (número)
         <input type="text" name="tabela" value="{{ api.tabela }}" inputmode="numeric">
-        <span class="dica">A tabela do cliente na {{ nome }}. Na Almeida é a 1 (Paraíba).</span>
+        <span class="dica">A tabela do cliente na {{ nome }}. {% if forn == 'almeida' %}Na Almeida é a 1 (Paraíba).{% else %}Se não souber o número, tente 1: se não existir, o sistema mostra as tabelas da loja.{% endif %}</span>
       </label>
       <label class="campo">Desconto sobre a tabela (%)
         <input type="text" name="desconto" value="{{ api.desconto }}" inputmode="decimal">
-        <span class="dica">Desconto da conta + condição de pagamento. Na Almeida, 20% faz o preço bater com o do site.</span>
+        <span class="dica">Desconto da conta + condição de pagamento. {% if forn == 'almeida' %}Na Almeida, 20% faz o preço bater com o do site.{% else %}Deixe 0 até confirmar o desconto da conta nesta loja.{% endif %}</span>
       </label>
     </div>
   </div>

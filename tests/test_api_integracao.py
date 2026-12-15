@@ -43,6 +43,11 @@ PRECOS = {"1": [{"id_produto": "11", "id_tabela_preco": "1", "preco1": 1.0, "ati
                 {"id_produto": "15", "id_tabela_preco": "1", "preco1": 9.0, "ativo": True}],
           "2": [{"id_produto": "11", "id_tabela_preco": "2", "preco1": 7.0, "ativo": True}]}
 
+TABELAS = [{"id": "10", "nome": "10 - BAHIA", "ativo": True},
+           {"id": "2", "nome": "02 - PERNAMBUCO", "ativo": True},
+           {"id": "1", "nome": "01 - PARAIBA (PB->PB)", "ativo": True},
+           {"id": "33", "nome": "TESTE", "ativo": False}]
+
 
 class _APIFalsa:
     """Responde como a API real; conta as chamadas e simula falhas."""
@@ -71,8 +76,10 @@ class _APIFalsa:
         if fila:
             raise self._erro(fila.pop(0))
         if recurso.startswith("tabelas_preco/"):
+            if recurso.split("/")[1] not in PRECOS:
+                return {"data": None}          # como a API real: 200 sem dados
             return {"data": {"id": recurso.split("/")[1], "nome": "01 - PARAIBA (PB->PB)"}}
-        dados = {"marcas": MARCAS, "produtos": PRODUTOS,
+        dados = {"marcas": MARCAS, "produtos": PRODUTOS, "tabelas_preco": TABELAS,
                  "produtos_tabelas_preco": PRECOS.get(q.get("id_tabela_preco"), [])}[recurso]
         limite = int(q.get("limit", 50))
         pagina = int(q.get("page", 1))
@@ -196,6 +203,27 @@ def test_testar_devolve_a_tabela_e_o_total(base):
     assert api.testar("almeida") == {"tabela_nome": "01 - PARAIBA (PB->PB)",
                                      "total_produtos": len(PRODUTOS)}
 
+
+def test_tabela_que_nao_existe_lista_as_da_loja(base):
+    credenciais.salvar_api("dantas", "cid", SEGREDO, "7", 0)
+    with pytest.raises(api.ErroAPI) as e:
+        api.testar("dantas")
+    assert str(e.value) == ("a tabela de preço 7 não existe nesta loja. As tabelas dela são: "
+                            "1 = 01 - PARAIBA (PB->PB); 2 = 02 - PERNAMBUCO; 10 = 10 - BAHIA")
+
+
+def test_tabela_que_nao_existe_sem_permissao_de_listar_avisa_assim_mesmo(base):
+    api.testar("almeida")                       # a tabela 1 existe: segue como antes
+    credenciais.salvar_api("dantas", "cid", SEGREDO, "7", 0)
+    real = base.pedir
+
+    def _sem_lista(cliente, metodo, caminho, *a, **kw):
+        if caminho.startswith("integracao/tabelas_preco?"):
+            raise base._erro(403)
+        return real(cliente, metodo, caminho, *a, **kw)
+    base.pedir = _sem_lista
+    with pytest.raises(api.ErroAPI, match="a tabela de preço 7 não existe nesta loja$"):
+        api.testar("dantas")
 
 # ============================== busca na cópia ==============================
 
@@ -394,6 +422,14 @@ def test_tela_salva_testa_e_copia(web, monkeypatch):
                                          "tabela": "1", "desconto": "15,5"})
     assert credenciais.carregar_api("almeida")["client_secret"] == SEGREDO
     assert credenciais.carregar_api("almeida")["desconto_pct"] == 15.5
+
+
+def test_tela_da_dantas_nao_sugere_o_desconto_da_almeida(web):
+    assert 'name="desconto" value="20"' in web.get("/configuracoes?aba=almeida").text
+    credenciais.remover_api("almeida")
+    assert 'name="desconto" value="20"' in web.get("/configuracoes?aba=almeida").text
+    dantas = web.get("/configuracoes?aba=dantas").text
+    assert 'name="desconto" value="0"' in dantas and "mostra as tabelas da loja" in dantas
 
 
 def test_tela_nao_guarda_chave_que_a_api_recusa(web, monkeypatch):

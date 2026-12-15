@@ -926,6 +926,21 @@ nenhuma chamada autenticada):**
 3. **Qual tabela de preço é a do cliente** (código/id) e qual filial — na API o
    preço é por tabela, não "o preço de quem está logado".
 
+**Preparação para a Dantas (v1.1.28, 2026-12-15).** O responsável recebeu os
+dados da Dantas. Conferido em 2026-11-30 que a credencial da Almeida NÃO
+enxerga a Dantas (lojas separadas na Agile: tabelas só da Almeida; dos 291
+produtos da Dantas no pregão 52, nenhum com o mesmo código e nome), então a
+Dantas tem a credencial dela. O código já era genérico; mudou só a tela:
+- o campo "Desconto" começa em **0** fora da Almeida (20% é o desconto da conta
+  do cliente NA ALMEIDA; salvar isso na Dantas daria preço 20% abaixo do real);
+- tabela de preço que não existe na loja deixa de passar calada: o teste
+  recusa e **lista as tabelas da loja** (a API real responde 200 sem dados).
+- **Default provisório:** Dantas entra com a tabela que o responsável informar
+  (ou a 1) e **desconto 0**. **Falta confirmar:** qual tabela e qual desconto
+  valem para o cliente na Dantas — a conferir comparando com os preços do site
+  dela guardados nos pregões (12–13/11), como foi feito na Almeida.
+  **Alternativa não escolhida:** repetir os 20% da Almeida.
+
 **Descoberta de 2026-11-30 — Almeida (credenciais recebidas da TI deles).**
 Feita a pedido do responsável, só com leitura, ~90 consultas espaçadas. As
 credenciais NÃO foram gravadas no repositório nem no servidor (o arquivo
