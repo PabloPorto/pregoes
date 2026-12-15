@@ -403,7 +403,8 @@ def _catalogo_buscar(request: Request, dados: dict):
             request, pregao, i, "catalogo", lista={},
             texto="Nenhum produto encontrado no seu catálogo. Tente outras palavras ou o "
                   "código do fornecedor.")
-    return _resposta_procura(request, pregao, i, "catalogo", lista={"linhas": linhas})
+    return _resposta_procura(request, pregao, i, "catalogo",
+                             lista={"linhas": linhas, "termo": consulta})
 
 
 def _catalogo_usar(request: Request, dados: dict):
@@ -489,7 +490,7 @@ def _site_buscar(request: Request, dados: dict):
                   "palavras ou o código. Se o produto deveria existir, o site do fornecedor "
                   "pode estar instável neste momento — tente de novo em alguns minutos.")
     return _resposta_procura(request, pregao, i, forn, lista={
-        "fornecedor": forn,
+        "fornecedor": forn, "termo": termo,
         "achados": [{"r": r, "pacote": _embalar(r)} for r in achados]})
 
 

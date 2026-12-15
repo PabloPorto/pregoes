@@ -3,7 +3,9 @@
    que buscou — `onde` é o fornecedor ou "catalogo". Um modelo, dois blocos —
    a rota renderiza cada um com `parte`. Espera `pregao`, `i`, `onde` e,
    conforme o caso: `aviso` ({tipo, html}) · `texto` · `linhas` (catálogo) ·
-   `achados` (site). #}
+   `achados` (site) · `termo` (o que foi buscado).
+   Teclado (precos.js): a linha `p-foco` é a que o Enter escolhe, enquanto o
+   campo ainda tiver o `data-termo` desta lista; ↑ ↓ trocam a linha. #}
 {% import "_macros.html" as m with context %}
 {% set base = '/pregao/' ~ pregao.slug ~ '/precos/item/' ~ i %}
 {% if parte == 'estado' %}
@@ -11,12 +13,14 @@
   {%- if aviso %}{{ m.aviso(aviso.tipo, aviso.html) }}{% elif texto %}<p class="mudo">{{ texto }}</p>{% endif -%}
 </div>
 {% else %}
-<div id="procura-resultado-{{ onde }}">
+<div id="procura-resultado-{{ onde }}" data-termo="{{ termo or '' }}">
+  {% set dica_teclado %}<span class="p-dica-teclado"> · <kbd>Enter</kbd> usa o produto destacado{% if (linhas or achados)|length > 1 %}, <kbd>↑</kbd> <kbd>↓</kbd> trocam{% endif %}</span>{% endset %}
   {% if linhas %}
-  <p class="pequeno fraco p-achados-nota">Preço de <b>referência da última compra</b> — ao usar, o sistema busca o preço atual no site.</p>
+  <p class="pequeno fraco p-achados-nota">Preço de <b>referência da última compra</b> — ao usar, o sistema busca o preço atual no site.{{ dica_teclado if linhas|selectattr('configurado')|list else '' }}</p>
   <div class="p-achados">
+    {% set foco = namespace(dado=false) %}
     {% for l in linhas %}
-    <div class="p-achado">
+    <div class="p-achado{% if l.configurado and not foco.dado %} p-foco{% set foco.dado = true %}{% endif %}">
       <div class="p-achado-texto">
         <div class="p-achado-nome">{{ l.descricao }}</div>
         <div class="pequeno mudo"><b>{{ l.marca }}</b> · <span class="p-forn forn-{{ l.fornecedor }}">{{ l.fornecedor|capitalize }}</span> · <span class="mono">cód. {{ l.codigo }}</span> ·
@@ -32,10 +36,10 @@
     {% endfor %}
   </div>
   {% elif achados %}
-  <p class="pequeno fraco p-achados-nota">{{ achados|length }} {{ 'resultado' if achados|length == 1 else 'resultados' }}</p>
+  <p class="pequeno fraco p-achados-nota">{{ achados|length }} {{ 'resultado' if achados|length == 1 else 'resultados' }}{{ dica_teclado }}</p>
   <div class="p-achados">
     {% for a in achados %}
-    <div class="p-achado">
+    <div class="p-achado{{ ' p-foco' if loop.first }}">
       <div class="p-achado-texto">
         <div class="p-achado-nome">{{ a.r.descricao_encontrada or '(sem descrição)' }}</div>
         <div class="pequeno mudo"><b>{{ a.r.marca or 'Sem marca' }}</b> · <span class="mono">cód. {{ a.r.codigo_fornecedor or '' }}</span></div>

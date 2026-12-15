@@ -117,6 +117,9 @@ button.candidato:hover { border-color: var(--primaria); }
 .p-achado { display: flex; gap: 12px; align-items: center; padding: 9px 12px; border-bottom: 1px solid var(--borda); }
 .p-achado:last-child { border-bottom: none; }
 .p-achado:hover { background: var(--superficie-2); }
+/* a linha que o Enter escolhe (precos.js) */
+.p-achado.p-foco { background: var(--primaria-suave); box-shadow: inset 3px 0 0 var(--primaria); }
+.p-dica-teclado kbd { font: inherit; font-size: .92em; padding: 0 4px; border: 1px solid var(--borda); border-radius: 4px; background: var(--superficie-2); }
 .p-achado-texto { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .p-achado-nome { font-size: .88rem; font-weight: 600; line-height: 1.35; }
 .p-achado-preco { white-space: nowrap; }

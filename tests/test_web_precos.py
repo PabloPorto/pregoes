@@ -691,6 +691,11 @@ def test_busca_manual_no_site_mensagens_e_usar(busca, web, monkeypatch):
     assert "2 resultados" in lista and "ALICATE DE PRESSAO 10POL" in lista
     assert "TRAMONTINA" in lista and "R$ 45,90" in lista and "Sem marca" in lista
     assert "cód. 8811" in lista and lista.count(">Usar</button>") == 2
+    # teclado: a lista guarda o termo buscado e destaca a 1ª linha — é a que o
+    # Enter escolhe (precos.js); com mais de uma, as setas trocam
+    assert 'data-termo="alicate"' in lista and lista.count("p-achado p-foco") == 1
+    assert lista.index("p-achado p-foco") < lista.index("ALICATE DE PRESSAO 10POL")
+    assert "<kbd>Enter</kbd> usa o produto destacado, <kbd>↑</kbd>" in lista
 
     # o pacote que o botão "Usar" manda de volta
     pacote = rotas_precos._embalar(_site("almeida", "x")[0])
@@ -773,6 +778,10 @@ def test_busca_no_catalogo_modos_e_referencia(busca, web):
     assert "cód. 8811" in lista and "cód. D500" in lista
     assert lista.count("Usar (preço atual)</button>") == 2       # as linhas da Almeida
     assert "Dantas não configurada" in lista                     # sem acesso: sem botão
+    # teclado: o Enter escolhe a 1ª linha QUE TEM botão "Usar"
+    assert 'data-termo="88"' in lista and lista.count("p-achado p-foco") == 1
+    foco = lista.split("p-achado p-foco")[1].split('class="p-achado"')[0]
+    assert "Usar (preço atual)</button>" in foco and "<kbd>Enter</kbd>" in lista
     # 2) palavras: contém TODAS
     lista = procurar("tubo 75")["#procura-resultado-catalogo"]
     assert "TIGRE" in lista and "AMANCO" not in lista
@@ -781,7 +790,8 @@ def test_busca_no_catalogo_modos_e_referencia(busca, web):
     assert "Sem marca" in procurar("registro esfera")["#procura-resultado-catalogo"]
     nada = procurar("zzzz qqqq")
     assert "Nenhum produto encontrado no seu catálogo." in nada["#procura-estado-catalogo"]
-    assert "Usar" not in nada["#procura-resultado-catalogo"]
+    assert "Usar" not in nada["#procura-resultado-catalogo"].replace("Enter</kbd> usa", "")
+    assert "p-foco" not in nada["#procura-resultado-catalogo"]
 
 
 def test_usar_do_catalogo_cota_ao_vivo_e_nunca_usa_preco_antigo(busca, web, monkeypatch):

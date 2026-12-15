@@ -865,6 +865,21 @@ máquina (§9) — atualizar o CLAUDE.md quando o servidor for validado.
 **Condição.** Vale se o teste de IP (Fase 1) passar; se os fornecedores
 bloquearem o IP da VPS, pedir reembolso e repensar.
 
+### Q25. Enter escolhe o produto em "Procurar de outro jeito" — 🟢 entregue na v1.1.29 (2026-12-15)
+
+**Contexto.** Pedido do cliente: digitar o código, apertar Enter e o produto já
+ficar escolhido, sem ir com o mouse até o "Usar".
+
+**Como ficou (default provisório).** O 1º Enter busca (como sempre). Com o
+resultado na tela e o campo ainda com o mesmo termo, o 2º Enter aciona o "Usar"
+da linha destacada — a primeira; ↑ ↓ trocam a linha. Vale também para "Meus
+produtos". Texto diferente no campo: Enter volta a buscar.
+
+**Alternativa não escolhida.** Um Enter só (buscar e já escolher quando vier um
+único resultado): o operador não veria nome e preço antes de o produto entrar
+no item, e código digitado errado entraria calado. Se o cliente preferir assim
+para busca por código, é troca pequena em `precos.js`.
+
 ### Q24. Qualidade da busca na cópia da API — 🟡 melhorada na v1.1.25 (2026-11-30); segue em observação
 
 **Contexto.** O responsável pediu para medir e melhorar a busca com os editais

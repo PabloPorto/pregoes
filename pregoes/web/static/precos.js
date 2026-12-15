@@ -10,7 +10,13 @@
       (consultar o site leva alguns segundos). Quem tem `data-espera="texto"`
       escreve o texto no `.p-estado` da SUA barra (`.p-busca`) ao ser
       acionado; a resposta do servidor troca esse elemento pela mensagem
-      final. `{campo}` no texto vira o valor do campo do formulário. */
+      final. `{campo}` no texto vira o valor do campo do formulário.
+
+   3. Teclado no mesmo diálogo (pedido do cliente: digitar o código, Enter,
+      Enter — sem mouse). Com o campo ainda no termo da lista mostrada
+      (`data-termo`), Enter aciona o "Usar" da linha destacada (`p-foco`, a
+      primeira por padrão) e ↑ ↓ trocam a linha. Termo diferente: Enter busca,
+      como sempre. Enquanto algo está em andamento, Enter não repete nada. */
 (function () {
   "use strict";
 
@@ -59,4 +65,23 @@
     const botao = e.target.closest && e.target.closest("button[data-espera]");
     if (botao) esperar(botao, null);
   }, true);
+
+  /* ---------- 3. Enter e setas nas buscas manuais ---------- */
+  document.addEventListener("keydown", function (e) {
+    if (e.isComposing || !["Enter", "ArrowDown", "ArrowUp"].includes(e.key)) return;
+    const campo = e.target.closest && e.target.closest(".p-procura input[type=text]");
+    const barra = campo && campo.closest(".p-busca");
+    const lista = barra && barra.querySelector("[data-termo]");
+    if (!lista || campo.value.trim() !== lista.dataset.termo) return;   // termo novo: busca
+    const linhas = Array.from(lista.querySelectorAll(".p-achado"))
+      .filter(function (l) { return l.querySelector("button[data-acao]"); });
+    if (!linhas.length) return;
+    e.preventDefault();
+    if (barra.querySelector(".ocupado")) return;
+    const atual = Math.max(0, linhas.findIndex(function (l) { return l.classList.contains("p-foco"); }));
+    if (e.key === "Enter") { linhas[atual].querySelector("button[data-acao]").click(); return; }
+    const nova = Math.min(linhas.length - 1, Math.max(0, atual + (e.key === "ArrowDown" ? 1 : -1)));
+    linhas.forEach(function (l, k) { l.classList.toggle("p-foco", k === nova); });
+    linhas[nova].scrollIntoView({ block: "nearest" });
+  });
 })();
