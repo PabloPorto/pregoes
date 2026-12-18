@@ -956,6 +956,19 @@ Dantas tem a credencial dela. O código já era genérico; mudou só a tela:
   dela guardados nos pregões (12–13/11), como foi feito na Almeida.
   **Alternativa não escolhida:** repetir os 20% da Almeida.
 
+**Descoberta de 2026-12-18 — Dantas.** Em 15/12 as chaves da Dantas entravam
+(login 200) mas todo recurso respondia 401 — aplicativo criado sem permissão de
+leitura; a TI dela liberou e em 18/12 os cinco recursos respondem (35.520
+produtos, 26 tabelas por UF). Comparação, só leitura, de 40 produtos com os
+preços do site dela guardados nos pregões (12–13/11): todos achados pelo código;
+na **tabela 1 (PARAIBA)** o preço da API é igual ao do site em 28 de 40, e em 6
+o site estava exatamente 10% abaixo (promoção ou desconto de linha, que a API
+não traz — o erro é para cima, do lado seguro). Nenhuma outra tabela bate.
+**Decisão: Dantas = tabela 1, desconto 0.** As chaves não foram gravadas no
+repositório nem no servidor; quem cola em Configurações é o responsável.
+**Falta confirmar com o cliente:** se os 10% de alguns itens são promoção do
+site ou desconto fixo de alguma linha.
+
 **Descoberta de 2026-11-30 — Almeida (credenciais recebidas da TI deles).**
 Feita a pedido do responsável, só com leitura, ~90 consultas espaçadas. As
 credenciais NÃO foram gravadas no repositório nem no servidor (o arquivo
